@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1, "id": "vampiric.logo", "name": "Vampiric Web",
+  "version": "1.0.0", "author": "Vampiric Web",
+  "description": "The winged V opens Omarchy. Right-click for a terminal or middle-click to switch themes.",
+  "kinds": ["bar-widget"], "entryPoints": {"barWidget": "BarWidget.qml"},
+  "barWidget": {
+    "displayName": "Vampiric menu", "category": "Compositor",
+    "description": "Open the menu, start a terminal or return to your last theme.",
+    "allowMultiple": false, "defaultSection": "left"
+  }
+}

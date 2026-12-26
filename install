@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Install a local Omarchy theme, keeping an inventory for safe updates."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+source = Path(__file__).resolve().parent
+home = Path.home()
+cfg = home / ".config/omarchy"
+theme = cfg / "themes/vampiric"
+runtime = home / ".local/share/omarchy-vampiric"
+state = home / ".local/state/omarchy/vampiric"
+ledger = state / "installed.json"
+command = home / ".local/bin/vampiric-theme"
+t3folder = Path(os.environ.get("T3CODE_HOME") or home / ".t3") / "userdata/themes"
+cursor = home / ".local/share/icons/Vampiric-Cursors"
+alias = home / ".icons/Vampiric-Cursors"
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def digest(path):
+    if path.is_symlink():
+        return "link:" + os.readlink(path)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def inventory():
+    return json.loads(ledger.read_text()) if ledger.is_file() else {}
+
+
+def check(path, prior):
+    if path.is_symlink() or path.exists():
+        if path.is_dir() or prior.get(str(path)) != digest(path):
+            sys.exit(f"Leaving existing or edited path untouched: {path}")
+
+
+def sources():
+    yield source / "colors.toml", theme / "colors.toml"
+    for part, target in [("backgrounds", theme / "backgrounds"),
+                         ("logo", cfg / "plugins/vampiric.logo"),
+                         ("bin", runtime / "bin"), ("t3", runtime / "t3"),
+                         ("desktop", runtime / "desktop"), ("cursor", runtime / "cursor"),
+                         ("hooks", cfg / "hooks/theme-set.d")]:
+        directory = source / part
+        for file in directory.rglob("*"):
+            if file.is_symlink() or not file.is_file() or any(
+                p.startswith(".") or p == "__pycache__" for p in file.relative_to(directory).parts
+            ):
+                continue
+            yield file, target / file.relative_to(directory)
+    yield source / "cursor/env.sh", home / ".config/uwsm/env.d/61-vampiric-cursor.sh"
+    for still in (source / "backgrounds").glob("*.png"):
+        yield still, runtime / "stills" / still.name
+
+
+def record():
+    ledger.write_text(json.dumps(owned, indent=2, sort_keys=True) + "\n")
+    ledger.chmod(0o600)
+
+
+def install():
+    for program in ("omarchy", "gsettings", "dconf", "flock"):
+        if not shutil.which(program):
+            sys.exit(f"Missing {program}. Run as your desktop user in Omarchy.")
+    if not ledger.exists():
+        data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+        for folder in (runtime, theme, cfg / "plugins/vampiric.logo", cursor, alias,
+                       cfg / "icons/vampiric", data / "icons/Vampiric",
+                       state.parent / "vampiric-desktop/bar"):
+            if folder.exists() or folder.is_symlink():
+                sys.exit(f"Found an existing installation at {folder}. No changes made.")
+    files = list(sources())
+    for src, dst in files:
+        check(dst, owned)
+    check(command, owned)
+    t3_inventory = state / "t3-files.json"
+    t3_files = json.loads(t3_inventory.read_text()) if t3_inventory.is_file() else {}
+    for suffix in ("png", "json", "webp", "jpg"):
+        check(t3folder / f"vampiric.{suffix}", t3_files)
+    run("omarchy", "plugin", "validate", source / "logo")
+    state.mkdir(parents=True, mode=0o700, exist_ok=True)
+    for src, dst in files:
+        if src.parent.name == "hooks":
+            run("omarchy", "hook", "install", "theme-set", src)
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        owned[str(dst)] = digest(dst)
+    command.parent.mkdir(parents=True, exist_ok=True)
+    if not command.is_symlink():
+        command.symlink_to(runtime / "bin/vampiric-theme")
+    owned[str(command)] = digest(command)
+    record()
+    run(runtime / "cursor/install")
+    for file in [alias, *cursor.rglob("*")]:
+        if file.is_file() or file.is_symlink():
+            owned[str(file)] = digest(file)
+    record()
+    run(runtime / "desktop/manage", "install")
+    if shutil.which("omarchy-shell"):
+        subprocess.run(["omarchy-shell", "shell", "rescanPlugins"], timeout=12, check=False)
+    print(f"Installed. Run {command} to switch.")
+
+
+def uninstall():
+    if not ledger.exists():
+        sys.exit("No managed installation found.")
+    if (state.parent / "current/theme.name").read_text().strip() == "vampiric":
+        run(command, "back")
+    if (state / "started").exists():
+        sys.exit("Switch away from Vampiric before removal.")
+    run(runtime / "desktop/manage", "uninstall")
+    folders = set()
+    for name, expected in owned.items():
+        path = Path(name)
+        if path.is_file() or path.is_symlink():
+            if digest(path) != expected:
+                print(f"Kept edited file {path}")
+                continue
+            path.unlink()
+            folders.update(path.parents)
+    for path in sorted(folders, key=lambda p: -len(p.parts)):
+        if any(path.is_relative_to(p) for p in (theme, runtime, cursor, cfg / "plugins/vampiric.logo")):
+            try:
+                path.rmdir()
+            except OSError:
+                pass
+    ledger.unlink()
+    print("Removed the desktop integration. Your published T3 theme and history are retained.")
+
+
+if __name__ == "__main__":
+    if os.geteuid() == 0:
+        sys.exit("Run as your desktop user without sudo.")
+    owned = inventory()
+    if sys.argv[1:] == ["--uninstall"]:
+        uninstall()
+    elif sys.argv[1:]:
+        sys.exit("Usage: ./install [--uninstall]")
+    else:
+        install()

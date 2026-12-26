@@ -1,0 +1,3 @@
+#!/bin/sh
+# This switch is local to your desktop. Leave this optional integration alone.
+exit 0

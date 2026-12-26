@@ -1,0 +1,49 @@
+# Vampiric desktop icons
+
+![A row of changing connection, audio, microphone, weather, agent and battery states](states.gif)
+
+The loop demonstrates example state changes. Live icons follow the machine. Bluetooth pulses during discovery and the little bat signals a low agent quota. At rest the bar stays still.
+
+![A selection of launcher crests and all 100 bar states](preview.png)
+
+## What changes
+
+- The launcher, dock and file manager use 177 app, folder and file symbols. Each mark sits in a lilac crest with the pink drop. The tray uses a smaller unframed version, plus a Webflow mark.
+- The [alias map](aliases.json) has 569 launcher names and 1,400 freedesktop names. Local RubyMine Toolbox names are discovered during installation. Grok Bot and Obsidian stay outside both sets.
+- The bar can style 16 Omarchy widgets. It keeps each widget’s ID, position, controls, shortcuts, labels and settings. Matching standalone workspace, network, monitor and agent clones inherit the same treatment. Existing custom sources and service plugins such as Windscribe keep their own controls.
+- Applications can cache their icons until reopened. The desktop pack has no font dependency.
+
+## Installation and recovery
+
+Use the repository installer for the full theme. Its hooks call [manage](manage) to pair the icons with the theme. Installation prepares three user directories.
+
+| Directory | Contents |
+| --- | --- |
+| `~/.config/omarchy/icons/vampiric` | Omarchy SVG aliases |
+| `~/.local/share/icons/Vampiric` | GTK and Qt SVG aliases, under XDG_DATA_HOME when configured |
+| `~/.local/state/omarchy/vampiric-desktop` | Private, locally rendered bar sources, lookup table and prior choices |
+
+The renderer builds on the locally installed Quickshell widgets. It leaves the system plugins in place. An unsupported widget keeps its current appearance. Reinstall after an Omarchy upgrade to rebuild those copies. Keep the generated state directory private. It can contain details from local plugins.
+
+To recover the prior bar sources and icon choices while keeping the palette, run `~/.local/share/omarchy-vampiric/desktop/manage off`. Use `on` while Vampiric is active to reapply. Restore changes only settings still owned by the theme. The installer reports modified or unmanaged files before replacing a directory.
+
+## Verification and artwork
+
+Run from the repository root on Omarchy 4.6.1. The test uses a temporary home and simulated preferences. With Node installed it also exercises the actual [state selectors](State.js) against 1,110 inputs.
+
+```bash
+python3 desktop/test.py
+```
+
+The [SVG source](art.py) uses a 24-unit drawing grid. Generate the preview with librsvg. The motion key also uses ImageMagick.
+
+```bash
+python3 -B desktop/art.py | rsvg-convert -o desktop/preview.png
+python3 -B desktop/motion.py
+```
+
+## Credits
+
+The [Vampiric Web identity](https://github.com/maplepreneur/vampiric-web/tree/main/brand) supplies the V, fangs and drop. The status logic, test cases and launcher aliases adapt [Maplepreneur’s Omarchy integration](https://github.com/maplepreneur/maplepreneur/tree/main/omarchy). These are new vector illustrations. Third-party names and marks belong to their respective owners.
+
+The bar builds on [Omarchy](https://github.com/omacom/omarchy) under its [MIT licence](LICENSE-Omarchy) and supports the monitor widget by coricogit under its [MIT licence](LICENSE-Monitor).

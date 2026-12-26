@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Generate a per-user Xcursor + Hyprcursor pack without changing preferences."""
+
+import argparse
+import os
+import struct
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from art import PALETTE, frame
+
+THEME = "Vampiric-Cursors"
+HOME = Path.home()
+ICONS = HOME / ".local/share/icons"
+SIZES = (24, 32, 36, 40, 48, 60, 64, 72, 96)
+RGBA = {k: bytes.fromhex(v + "ff" if len(v) == 6 else v) for k, v in PALETTE.items()}
+BGRA = {k: v[2::-1] + v[3:] for k, v in RGBA.items()}
+IMAGE = 0xFFFD0002
+
+# If the owner has Noir installed, read the pixels locally. Preserve every
+# hotspot and animation delay. Never execute or bundle a third-party pack.
+NOIR = {
+    "fcfcfa": "#",
+    "d5ccd7": "W",
+    "45404b": "P",
+    "51505f": "H",
+    "0b0b10": "V",
+    "757481": "W",
+    "1a1923": "D",
+    "32303a": "L",
+    "847f90": "H",
+    "000000": "B",
+    "53505f": "H",
+    "393644": "P",
+    "19181f": "D",
+    "46434f": "V",
+    "726d7e": "D",
+    "807c85": "W",
+    "78dce8": "C",
+    "a9dc76": "G",
+    "ab9df2": "L",
+    "ffd866": "Y",
+    "ff6188": "P",
+    "fc9867": "O",
+    "fff7d9": "W",
+    "dc436d": "R",
+    "ffaf94": "H",
+    "c7ffef": "W",
+    "403545": "N",
+    "34a4b8": "T",
+    "438568": "T",
+    "6f5aa1": "V",
+}
+
+
+def recolour(name, source, count):
+    colours = dict(NOIR)
+    if name in ("pointer", "grab", "grabbing"):
+        colours.update({"000000": "L", "19181f": "R", "726d7e": "B"})
+    if name in ("wait", "progress"):
+        colours.update(
+            {
+                "ff6188": "P",
+                "fc9867": "H",
+                "ffd866": "W",
+                "a9dc76": "C",
+                "78dce8": "L",
+                "ab9df2": "V",
+            }
+        )
+    if name in ("text", "vertical-text", "crosshair", "X_cursor"):
+        colours.update({"000000": "P", "393644": "H", "53505f": "W"})
+    if name in ("center_ptr", "move") or name.endswith("-resize"):
+        colours.update({"000000": "L", "393644": "P", "19181f": "V"})
+    if name in ("not-allowed", "no-drop"):
+        colours.update({"ff6188": "F", "ffaf94": "P"})
+    if name in ("copy", "context-menu", "alias", "help"):
+        colours["000000"] = "#"
+    lookup = {int("ff" + k, 16): v for k, v in colours.items()} | {0: "."}
+    data = (source / name).read_bytes()
+    if data[:4] != b"Xcur" or struct.unpack_from("<I", data, 12)[0] != len(SIZES) * count:
+        raise ValueError(name)
+    for i in range(len(SIZES) * count):
+        kind, size, offset = struct.unpack_from("<3I", data, 16 + 12 * i)
+        header = struct.unpack_from("<9I", data, offset)
+        if (
+            kind != IMAGE
+            or size != SIZES[i // count]
+            or header[:6] != (36, IMAGE, size, 1, size, size)
+        ):
+            raise ValueError(name)
+        yield (
+            [lookup[p] for p in struct.unpack_from(f"<{size * size}I", data, offset + 36)],
+            header[6:],
+        )
+
+
+def png(size, pixels):
+    def record(name, body):
+        return (
+            struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+        )
+
+    rgba = b"".join(map(RGBA.__getitem__, pixels))
+    stride = size * 4
+    rows = b"".join(b"\0" + rgba[i : i + stride] for i in range(0, len(rgba), stride))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + record(b"IHDR", struct.pack(">2I5B", size, size, 8, 6, 0, 0, 0))
+        + record(b"IDAT", zlib.compress(rows, 9))
+        + record(b"IEND", b"")
+    )
+
+
+def compile_shape(pack, name, hotspot, aliases, source):
+    count = 12 if name in ("progress", "wait") else 1
+    timing = 84 if count > 1 else 0
+    table = bytearray(struct.pack("<4s3I", b"Xcur", 16, 65536, len(SIZES) * count))
+    body = bytearray()
+    offset = 16 + len(SIZES) * count * 12
+    meta = [
+        "resize_algorithm = nearest",
+        f"hotspot_x = {hotspot[0] / 24:.10f}",
+        f"hotspot_y = {hotspot[1] / 24:.10f}",
+    ]
+    for alias in aliases:
+        (pack / "cursors" / alias).symlink_to(name)
+        meta.append("define_override = " + alias)
+    original = recolour(name, source, count) if source else None
+    with ZipFile(pack / "hyprcursors" / (name + ".hlc"), "w") as hlc:
+        for size in SIZES:
+            x, y = ((v * size + 12) // 24 for v in hotspot)
+            coords = [(2 * i + 1) * 12 // size for i in range(size)]
+            for phase in range(count):
+                if original:
+                    pixels, original_meta = next(original)
+                    if (x, y, timing) != original_meta:
+                        raise ValueError(f"{name} hotspot or timing differs")
+                else:
+                    logical = frame(name, phase)
+                    pixels = [logical[j * 24 + i] for j in coords for i in coords]
+                table.extend(struct.pack("<3I", IMAGE, size, offset + len(body)))
+                body.extend(struct.pack("<9I", 36, IMAGE, size, 1, size, size, x, y, timing))
+                body.extend(b"".join(map(BGRA.__getitem__, pixels)))
+                label = f"{size}-{phase}.png"
+                meta.append(f"define_size = {size}, {label}" + (f", {timing}" if count > 1 else ""))
+                hlc.writestr(ZipInfo(label), png(size, pixels), compress_type=ZIP_DEFLATED)
+        hlc.writestr(ZipInfo("meta.hl"), "\n".join(meta) + "\n", compress_type=ZIP_DEFLATED)
+    (pack / "cursors" / name).write_bytes(table + body)
+
+
+def build(pack, source):
+    for folder in ("hyprcursors", "cursors", "fallback"):
+        (pack / folder).mkdir(parents=True)
+    (pack / "manifest.hl").write_text(
+        f"name = {THEME}\ndescription = Vampiric\nversion = 1.0\ncursors_directory = hyprcursors\n"
+    )
+    (pack / "index.theme").write_text("[Icon Theme]\nName=Vampiric Cursors\nInherits=Adwaita\n")
+    (pack / "fallback/index.theme").write_text(f"[Icon Theme]\nInherits={THEME}\n")
+    for line in Path(__file__).with_name("shapes.txt").read_text().splitlines():
+        if line and not line.startswith("#"):
+            name, x, y, *aliases = line.split()
+            compile_shape(pack, name, (int(x), int(y)), aliases, source)
+
+
+def inventory(pack):
+    files = {}
+    for path in pack.rglob("*"):
+        key = path.relative_to(pack)
+        if path.is_symlink():
+            files[key] = path.readlink()
+        elif path.is_file():
+            files[key] = path.read_bytes()
+        elif path.is_dir():
+            files[key] = None
+        else:
+            sys.exit(f"Unexpected file in {pack}")
+    return files
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--standalone", action="store_true", help="Always draw the original Vampiric set"
+    )
+    args = parser.parse_args()
+    legacy = HOME / ".icons" / THEME
+    target = ICONS / THEME
+    if os.path.lexists(legacy) and (not legacy.is_symlink() or legacy.readlink() != target):
+        sys.exit(f"Leaving existing {legacy} intact.")
+    source = ICONS / "Maplepreneur-Noir/cursors"
+    if args.standalone or not (source / "left_ptr").is_file():
+        source = None
+    ICONS.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ICONS) as tmp:
+        stage = Path(tmp) / THEME
+        try:
+            build(stage, source)
+        except (KeyError, ValueError, struct.error, FileNotFoundError) as error:
+            if not source:
+                raise
+            sys.exit(f"Incompatible Noir pack ({error}). Run cursor/install --standalone.")
+        if target.is_symlink() or (target.exists() and inventory(target) != inventory(stage)):
+            sys.exit(f"Leaving edited or different pack at {target} intact.")
+        if not target.exists():
+            stage.rename(target)
+        legacy.parent.mkdir(exist_ok=True)
+        if not legacy.is_symlink():
+            legacy.symlink_to(target)
+    print(
+        THEME,
+        "· 36 shapes · 190 names · nine sizes ·",
+        "local Noir fit" if source else "standalone",
+    )
+
+
+if __name__ == "__main__":
+    main()

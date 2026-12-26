@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Toggle between Vampiric and the theme you came from. Serialize rapid taps.
+set -euo pipefail
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+base="$HOME/.local/state/omarchy"
+state="$base/vampiric"
+active="$base/current"
+mkdir -p "$state"
+exec 7>"$state/switch.lock"
+flock -w 45 7 || { echo "Theme change still in progress" >&2; exit 1; }
+current=$(<"$active/theme.name")
+case ${1:-toggle} in
+  toggle) if [[ $current == vampiric ]]; then action=back; else action=vampiric; fi ;;
+  *) action=$1 ;;
+esac
+case $action in
+  status)
+    echo "Desktop  $current"
+    echo "Scene    $(basename "$(readlink "$active/background" || :)")"
+    echo "Icons    $(omarchy icons current --id)"
+    echo "Cursor   $(gsettings get org.gnome.desktop.interface cursor-theme)"
+    if command -v t3 >/dev/null; then t3 theme show 2>/dev/null | sed -n "1p"; fi
+    exit 0 ;;
+  back|maplepreneur|vampiric)
+    dest=$action
+    if [[ $action == back ]]; then
+      [[ $current == vampiric ]] || exit 0
+      dest=$(cat "$state/return-theme" 2>/dev/null || echo maplepreneur)
+    fi
+    [[ $dest =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { echo 'Invalid return theme' >&2; exit 1; }
+    [[ $dest != "$current" ]] || exit 0
+    if [[ $dest == vampiric ]]; then
+      printf '%s\n' "$current" > "$state/return-theme"
+    fi
+    # This PATH is scoped to this one switch. No system commands are changed.
+    PATH="$root/bin/local-only:$PATH" OMARCHY_THEME_WAIT=1 omarchy theme set "$dest" 7>&-
+    [[ $(<"$active/theme.name") == "$dest" ]] || exit 1
+    if [[ $dest == vampiric && ! -e $state/active ]] || [[ $dest != vampiric && -e $state/active ]]; then
+      echo "A desktop hook failed. Check $state/transition.log" >&2
+      exit 1
+    fi
+    printf 'Switched to %s\n' "$dest" ;;
+  twilight|midnight)
+    if [[ $current != vampiric ]]; then echo 'Switch to Vampiric first.' >&2; exit 1; fi
+    stem=1-twilight
+    [[ $action == twilight ]] || stem=2-midnight
+    case ${2:-auto} in
+      auto) file=$active/theme/backgrounds/$stem.png ;;
+      loop) file=$active/theme/backgrounds/loops/$stem.mp4 ;;
+      still) file=$root/stills/$stem.png ;;
+      *) echo 'Expected auto, still or loop' >&2; exit 2 ;;
+    esac
+    omarchy theme bg set "$file" 7>&- ;;
+  *) echo 'Usage: vampiric-theme [toggle|vampiric|maplepreneur|back|status|twilight [auto|loop|still]|midnight [auto|loop|still]]' >&2; exit 2 ;;
+esac

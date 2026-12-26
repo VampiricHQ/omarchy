@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Use only the supported T3 theme CLI. Never edit the application's settings.
+set -euo pipefail
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+folder="${T3CODE_HOME:-$HOME/.t3}/userdata/themes"
+prior="$HOME/.local/state/omarchy/vampiric/return-t3"
+[[ -d $folder ]] && command -v t3 >/dev/null || exit 0
+show=$(t3 theme show 2>/dev/null) || exit 0
+id=$(sed -n 's/^Environment theme: "\([^"]*\)".*/\1/p' <<< "$show")
+if [[ $1 == on ]]; then
+  if [[ $id != vampiric ]]; then
+    printf '%s\n' "$id" > "$prior"
+  fi
+  # T3 loads an adjacent image by id. The server watches its theme directory.
+  python3 - "$folder" "${prior%/*}/t3-files.json" <<'PYTHON'
+from pathlib import Path
+import hashlib, json, sys
+folder, path = map(Path, sys.argv[1:])
+known = json.loads(path.read_text()) if path.is_file() else {}
+for f in (folder / "vampiric.png", folder / "vampiric.json"):
+    if f.is_symlink() or (f.exists() and known.get(str(f)) != hashlib.sha256(f.read_bytes()).hexdigest()):
+        sys.exit("Keeping custom T3 theme files. Select Vampiric from T3 manually.")
+PYTHON
+  cp "$root/stills/1-twilight.png" "$folder/vampiric.png"
+  t3 theme set "$root/t3/vampiric.json"
+  python3 - "$folder" "${prior%/*}/t3-files.json" <<'PYTHON'
+from pathlib import Path
+import hashlib, json, sys
+folder, path = map(Path, sys.argv[1:])
+path.write_text(json.dumps({str(f): hashlib.sha256(f.read_bytes()).hexdigest()
+                            for f in (folder / "vampiric.png", folder / "vampiric.json")}))
+PYTHON
+elif [[ -f $prior ]]; then
+  previous=$(<"$prior")
+  if [[ $id == vampiric ]]; then
+    if [[ $previous =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+      t3 theme set "$previous"
+    else
+      t3 theme set t3-code
+      t3 theme clear
+    fi
+  fi
+  rm -f "$prior"
+fi

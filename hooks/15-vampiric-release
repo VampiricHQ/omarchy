@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec "$HOME/.local/share/omarchy-vampiric/bin/transition" off "${1:-}"

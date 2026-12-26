@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Install, select or restore Vampiric desktop icons and bar renderers."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+import art
+import widgets
+
+HERE = Path(__file__).resolve().parent
+HOME = Path.home()
+CONFIG = HOME/'.config/omarchy'
+DATA = Path(os.environ.get('XDG_DATA_HOME') or HOME/'.local/share')
+OMARCHY = HOME/'.local/state/omarchy'
+STATE = OMARCHY/'vampiric-desktop'
+BAR = STATE/'bar'
+CURRENT = OMARCHY/'current'
+PREVIOUS = STATE/'prior.json'
+SHELL = CONFIG/'shell.json'
+QT = HOME/'.config/qtengine/config.json'
+LAUNCHER = CONFIG/'icons/vampiric'
+DESKTOP = DATA/'icons/Vampiric'
+MARKER = '.vampiric-files.json'
+SCHEMA = 'org.gnome.desktop.interface'
+
+
+def run(*cmd):
+    return subprocess.check_output(cmd, text=True).strip()
+
+
+def save(path, text, before=None):
+    if path.is_symlink():
+        raise RuntimeError('Refusing to replace symbolic link ' + str(path))
+    if before == text:
+        return
+    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as f:
+        f.write(text)
+    tmp = Path(f.name)
+    try:
+        if before is not None and path.read_text() != before:
+            raise RuntimeError(f'{path} changed. Please run the command again.')
+        if path.exists():
+            tmp.chmod(path.stat().st_mode & 0o777)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def check_tree(folder):
+    if folder.is_symlink() or (folder.exists() and not (folder/MARKER).is_file()):
+        raise RuntimeError(f'Unmanaged path {folder}. Please move it aside before installing.')
+    if not folder.exists():
+        return
+    expected = json.loads((folder/MARKER).read_text())
+    for p in folder.rglob('*'):
+        if p.is_symlink():
+            raise RuntimeError(f'Custom link {p}. Kept the original.')
+        if p.is_file() and p.name != MARKER:
+            if hashlib.sha256(p.read_bytes()).hexdigest() != expected.get(str(p.relative_to(folder))):
+                raise RuntimeError(f'Custom file {p}. Kept the original.')
+
+
+def replace_tree(folder, build):
+    folder.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.vampiric-',dir=folder.parent) as stage:
+        target = Path(stage)/'new'
+        old = Path(stage)/'previous'
+        target.mkdir()
+        build(target)
+        manifest = {str(p.relative_to(target)):hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in sorted(target.rglob('*')) if p.is_file()}
+        (target/MARKER).write_text(json.dumps(manifest,indent=2)+'\n')
+        check_tree(folder)
+        if folder.exists():
+            folder.rename(old)
+        try:
+            target.rename(folder)
+        except BaseException:
+            if old.exists():
+                old.rename(folder)
+            raise
+
+
+def install():
+    for folder in (LAUNCHER,DESKTOP,BAR):
+        check_tree(folder)
+    apps, symbols = art.drawings()
+    aliases = json.loads((HERE/'aliases.json').read_text())
+    # JetBrains Toolbox can append a per-installation identifier.
+    for entry in (DATA/'applications').glob('jetbrains-rubymine*.desktop'):
+        match = re.search(r'^Icon=(jetbrains-rubymine-[a-fA-F0-9-]+)$',entry.read_text(),re.M)
+        if match:
+            aliases['launcher']['RubyMine'].append(match[1]+'.svg')
+            aliases['desktop']['RubyMine'].append('scalable/apps/'+match[1]+'.svg')
+
+    def icons(root, key):
+        for name, paths in aliases[key].items():
+            for rel in paths:
+                if not rel.endswith('.svg') or Path(rel).is_absolute() or '..' in Path(rel).parts:
+                    raise ValueError('Invalid icon alias')
+                p = root/rel
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_text(apps[name])
+        if key=='desktop':
+            shutil.copyfile(HERE/'index.theme', root/'index.theme')
+
+    replace_tree(BAR, lambda root:widgets.build(root,symbols))
+    replace_tree(LAUNCHER, lambda root:icons(root,'launcher'))
+    replace_tree(DESKTOP, lambda root:icons(root,'desktop'))
+    count = len(json.loads((BAR/'sources.json').read_text()))
+    print(f'Installed {len(apps)} Vampiric symbols and {count} bar widget renderers.')
+
+
+def set_bar(active, sources):
+    if not SHELL.is_file():
+        return
+    original = SHELL.read_text()
+    cfg = json.loads(original)
+    changed = False
+    for group in cfg.get('bar',{}).get('layout',{}).values():
+        if not isinstance(group,list):
+            continue
+        for i,entry in enumerate(group):
+            row = {'id':entry} if isinstance(entry,str) else entry
+            if not isinstance(row,dict):
+                continue
+            source = sources.get(row.get('id'))
+            if not source:
+                continue
+            if active:
+                if any(k in row for k in ('type','source','exec','vampiricString')):
+                    continue
+                if isinstance(entry,str):
+                    row['vampiricString'] = True
+                row['source'] = source
+                group[i] = row
+            elif row.get('source') == source:
+                row.pop('source')
+                if row.pop('vampiricString',False) and len(row)==1:
+                    group[i] = row['id']
+            else:
+                continue
+            changed = True
+    if changed:
+        save(SHELL,json.dumps(cfg,indent=2)+'\n',original)
+
+
+def qt_current():
+    if QT.is_file() and not QT.is_symlink():
+        return json.loads(QT.read_text()).get('theme',{}).get('iconTheme')
+
+
+def set_qt(previous, target):
+    if not isinstance(previous,str) or not target or previous == target or qt_current()!=previous:
+        return
+    original = QT.read_text()
+    data = json.loads(original)
+    data['theme']['iconTheme'] = target
+    updated, n = re.subn(r'("iconTheme"\s*:\s*)' + re.escape(json.dumps(previous,ensure_ascii=False)),
+                          lambda match:match[1] + json.dumps(target,ensure_ascii=False),original)
+    if n == 1 and json.loads(updated) == data:
+        save(QT,updated,original)
+
+
+def rubymine(active):
+    # A user-installed Toolbox SVG can shadow hicolor. Give it a higher
+    # priority directory while active without ever replacing the original.
+    folder = HOME/'.icons/vampiric-omarchy/apps'
+    if any(p.is_symlink() for p in (folder,folder.parent,folder.parent.parent)):
+        return
+    changed = False
+    if active:
+        for icon in LAUNCHER.glob('jetbrains-rubymine*.svg'):
+            link = folder/icon.name
+            if not link.exists() and not link.is_symlink():
+                folder.mkdir(parents=True,exist_ok=True)
+                link.symlink_to(icon)
+                changed = True
+    else:
+        for link in folder.glob('jetbrains-rubymine*.svg'):
+            if link.is_symlink() and link.readlink()==LAUNCHER/link.name:
+                link.unlink()
+                changed=True
+    if changed:
+        with (CURRENT/'.icons.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            rev = time.time_ns() // 1000
+            save(CURRENT/'icons.revision', f'{rev}\t{rev}\n')
+
+
+def on():
+    if not all((p/MARKER).is_file() for p in (LAUNCHER,DESKTOP,BAR)):
+        raise RuntimeError('Run desktop/manage install first.')
+    if not PREVIOUS.is_file():
+        sources = json.loads((BAR/'sources.json').read_text())
+        data = {'launcher':run('omarchy','icons','current','--id'),
+                'implicit':not (CURRENT/'icons.name').is_file(),
+                'qt':qt_current(),
+                'gtk':run('dconf','read','/org/gnome/desktop/interface/icon-theme')
+                      if shutil.which('dconf') and shutil.which('gsettings') else None,
+                'sources':{ident:str(BAR/path) for ident,path in sources.items()}}
+        save(PREVIOUS,json.dumps(data,indent=2)+'\n')
+    prior = json.loads(PREVIOUS.read_text())
+    try:
+        if run('omarchy','icons','current','--id')!='vampiric':
+            run('omarchy','icons','set','vampiric')
+        if prior['gtk'] is not None:
+            run('gsettings','set',SCHEMA,'icon-theme','Vampiric')
+        set_qt(prior['qt'],'Vampiric')
+        rubymine(True)
+        set_bar(True,prior['sources'])
+    except BaseException:
+        off()
+        raise
+
+
+def off():
+    if not PREVIOUS.exists():
+        return
+    prior = json.loads(PREVIOUS.read_text())
+    set_bar(False,prior['sources'])
+    rubymine(False)
+    if run('omarchy','icons','current','--id')=='vampiric':
+        run('omarchy','icons','set',prior['launcher'])
+        if prior['implicit'] and (CURRENT/'icons.name').read_text().strip()=='papercraft':
+            (CURRENT/'icons.name').unlink()
+    if prior['gtk'] is not None and run('gsettings','get',SCHEMA,'icon-theme')=="'Vampiric'":
+        if prior['gtk']:
+            run('gsettings','set',SCHEMA,'icon-theme',prior['gtk'])
+        else:
+            run('gsettings','reset',SCHEMA,'icon-theme')
+    set_qt('Vampiric',prior['qt'])
+    PREVIOUS.unlink()
+
+
+def uninstall():
+    off()
+    for folder in (LAUNCHER,DESKTOP,BAR):
+        check_tree(folder)
+    for folder in (LAUNCHER,DESKTOP,BAR):
+        if folder.exists():
+            shutil.rmtree(folder)
+
+
+if __name__ == '__main__':
+    actions = {'on':on,'off':off,'install':install,'uninstall':uninstall}
+    if len(sys.argv)!=2 or sys.argv[1] not in actions:
+        sys.exit('usage: desktop/manage install|on|off|uninstall')
+    STATE.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with (STATE/'lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        actions[sys.argv[1]]()
