@@ -40,10 +40,13 @@ case $action in
       exit 1
     fi
     printf 'Switched to %s\n' "$dest" ;;
-  twilight|midnight)
+  twilight|midnight|nightfall)
     if [[ $current != vampiric ]]; then echo 'Switch to Vampiric first.' >&2; exit 1; fi
-    stem=1-twilight
-    [[ $action == twilight ]] || stem=2-midnight
+    case $action in
+      twilight) stem=1-twilight ;;
+      midnight) stem=2-midnight ;;
+      nightfall) stem=3-nightfall ;;
+    esac
     case ${2:-auto} in
       auto) file=$active/theme/backgrounds/$stem.png ;;
       loop) file=$active/theme/backgrounds/loops/$stem.mp4 ;;
@@ -51,5 +54,6 @@ case $action in
       *) echo 'Expected auto, still or loop' >&2; exit 2 ;;
     esac
     omarchy theme bg set "$file" 7>&- ;;
-  *) echo 'Usage: vampiric-theme [toggle|vampiric|maplepreneur|back|status|twilight [auto|loop|still]|midnight [auto|loop|still]]' >&2; exit 2 ;;
+  *) printf '%s\n' 'Usage: vampiric-theme [toggle|vampiric|maplepreneur|back|status]' \
+       '       vampiric-theme {twilight|midnight|nightfall} [auto|loop|still]' >&2; exit 2 ;;
 esac

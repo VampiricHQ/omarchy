@@ -250,6 +250,7 @@ def exercise(home):
     assert not (cfg / "icons/vampiric/obsidian.svg").exists()
     assert not (cfg / "icons/vampiric/grok-bot.svg").exists()
     run(switch, "midnight", success=False)
+    run(switch, "nightfall", success=False)
     run(switch, "invalid", success=False)
     run(switch)
     run(switch, "vampiric")
@@ -269,7 +270,16 @@ def exercise(home):
     assert bar()["left"][0] == {"id": "vampiric.logo", "custom": True}
     assert Path(bar()["right"][0]["source"]).is_file()
     assert bar()["right"][2] == layout["right"][2]
-    for name, stem in (("twilight", "1-twilight"), ("midnight", "2-midnight")):
+    for name, stem in (
+        ("twilight", "1-twilight"),
+        ("midnight", "2-midnight"),
+        ("nightfall", "3-nightfall"),
+    ):
+        run(switch, name)
+        assert (current / "background").readlink() == current / f"theme/backgrounds/{stem}.png"
+        portraits = current / "theme/backgrounds/portraits"
+        assert (portraits / f"{stem}.png").is_file()
+        assert (portraits / "loops" / f"{stem}.mp4").is_file()
         for mode, sub, ext in (
             ("loop", "backgrounds/loops", "mp4"),
             ("still", "stills", "png"),
@@ -277,7 +287,9 @@ def exercise(home):
         ):
             run(switch, name, mode)
             assert str((current / "background").readlink()).endswith(f"/{sub}/{stem}.{ext}")
-    assert "vampiric" in run(switch, "status")
+    run(switch, "nightfall", "invalid", success=False)
+    status = run(switch, "status")
+    assert "Desktop  vampiric" in status and "Scene    3-nightfall.png" in status
     run(switch, "toggle")
     assert bar() == layout and settings() == before
     assert (current / "theme.name").read_text().strip() == "maplepreneur"
@@ -318,6 +330,7 @@ def exercise(home):
     assert bar() == layout and settings() == dict(before, t3="ocean")
     assert colour.read_text() == "custom palette"
     assert not switch.is_symlink() and not runtime.exists()
+    assert not (cfg / "themes/vampiric/backgrounds").exists()
     assert not (cfg / "icons/vampiric").exists()
     assert not (home / ".local/share/icons/Vampiric-Cursors").exists()
     assert not (home / ".icons/Vampiric-Cursors").is_symlink()

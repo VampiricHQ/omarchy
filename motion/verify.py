@@ -16,7 +16,7 @@ sys.dont_write_bytecode = True
 from render import BASE, FPS, FRAMES, NAMES, PIXEL, ZOOM, animate, view
 
 
-def verify(root, name, portrait, first):
+def verify(root, name, portrait, first=None):
     path = root / "loops" / f"{name}.mp4"
     info = json.loads(
         subprocess.check_output(
@@ -35,12 +35,16 @@ def verify(root, name, portrait, first):
     assert video["r_frame_rate"] == f"{FPS}/1"
     assert int(video["nb_frames"]) == FRAMES
     assert float(video["duration"]) == FRAMES / FPS
-    expected = view(first, name == "2-midnight", portrait)
     poster = Image.open(root / f"{name}.png")
     assert poster.size == size and poster.mode == "RGB"
-    assert poster.tobytes() == expected.resize(size, PIXEL).tobytes(), (
-        "Poster differs from frame zero"
-    )
+    if first is None:
+        # Finished artwork. Compare the decoded video with its supplied still.
+        expected = poster.resize((size[0] // 4, size[1] // 4), PIXEL)
+    else:
+        expected = view(first, name == "2-midnight", portrait)
+        assert poster.tobytes() == expected.resize(size, PIXEL).tobytes(), (
+            "Poster differs from frame zero"
+        )
     # Read the centre of each art pixel after decoding at native resolution.
     w, h = expected.size
     cmd = [
@@ -92,3 +96,7 @@ if __name__ == "__main__":
         assert poster.tobytes() == frame_at(FRAMES).tobytes()
         verify(location, name, False, poster)
         verify(location / "portraits", name, True, poster)
+    # Temporary outputs of render.py contain only the two layered scenes.
+    if location.resolve() == BASE / "backgrounds" or (location / "3-nightfall.png").exists():
+        verify(location, "3-nightfall", False)
+        verify(location / "portraits", "3-nightfall", True)

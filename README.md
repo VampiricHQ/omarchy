@@ -4,7 +4,7 @@ A moonlit desktop for [Vampiric Web](https://github.com/maplepreneur/vampiric-we
 
 ![Twilight, a castle on a lake beneath a pink sky](backgrounds/1-twilight.png)
 
-[Twilight loop](backgrounds/loops/1-twilight.mp4) · [Midnight loop](backgrounds/loops/2-midnight.mp4) · [Portrait versions](backgrounds/portraits/) · [All icons](desktop/README.md) · [Cursor pack](cursor/README.md)
+[Twilight loop](backgrounds/loops/1-twilight.mp4) · [Midnight loop](backgrounds/loops/2-midnight.mp4) · [Nightfall loop](backgrounds/loops/3-nightfall.mp4) · [Portrait versions](backgrounds/portraits/) · [All icons](desktop/README.md) · [Cursor pack](cursor/README.md)
 
 ## Install
 
@@ -29,11 +29,13 @@ Review [install](install) and [the switcher](bin/vampiric-theme) before running 
 | `vampiric-theme back` | Return to the saved desktop |
 | `vampiric-theme midnight` | Switch to the snowy castle |
 | `vampiric-theme twilight` | Return to the lakeside castle |
+| `vampiric-theme nightfall` | Choose the Vampiric Cloud scene with bats crossing the full moon |
+| `vampiric-theme nightfall loop` | Play the Nightfall video directly |
 | `vampiric-theme twilight still` | Choose a still without an associated video |
 | `vampiric-theme midnight loop` | Select the video directly |
 | `vampiric-theme status` | Show the current scene, desktop, icons, cursor and T3 theme |
 
-Both scenes accept `auto`, `still` or `loop`. Auto selects a still paired with a 12-second video. OWE controls playback, including pausing while the desktop is covered. Each scene also includes a separate 2160 × 3840 portrait framing for a per-monitor renderer. A shared renderer may crop the landscape version.
+Switch to Vampiric before choosing a scene. All three scenes accept `auto`, `still` or `loop`. The default, `auto`, selects a still paired with a 12-second video. OWE controls playback, including pausing while the desktop is covered. Each scene also includes a separate 2160 × 3840 portrait framing for a per-monitor renderer. A shared renderer may crop the landscape version.
 
 Click the winged V for the Omarchy menu, right-click for a terminal or middle-click to return. If you have a custom menu widget, its slot stays yours.
 
