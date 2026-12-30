@@ -44,6 +44,6 @@ python3 -B desktop/motion.py
 
 ## Credits
 
-The [Vampiric Web identity](https://github.com/maplepreneur/vampiric-web/tree/main/brand) supplies the V, fangs and drop. The status logic, test cases and launcher aliases adapt [Maplepreneur’s Omarchy integration](https://github.com/maplepreneur/maplepreneur/tree/main/omarchy). These are new vector illustrations. Third-party names and marks belong to their respective owners.
+The [Vampiric Web identity](https://github.com/VampiricHQ/vampiric.dev/tree/main/brand) supplies the V, fangs and drop. The status logic, test cases and launcher aliases adapt [Maplepreneur’s Omarchy integration](https://github.com/maplepreneur/maplepreneur/tree/main/omarchy). These are new vector illustrations. Third-party names and marks belong to their respective owners.
 
 The bar builds on [Omarchy](https://github.com/omacom/omarchy) under its [MIT licence](LICENSE-Omarchy) and supports the monitor widget by coricogit under its [MIT licence](LICENSE-Monitor).

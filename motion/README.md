@@ -34,6 +34,6 @@ To check all six shipped videos, run `uv run motion/verify.py`. It compares the 
 
 ## Artwork
 
-The [nine editable layers](../artwork/) come from the [Vampiric Web castle illustration](https://github.com/maplepreneur/vampiric-web/blob/b06730eb9a792342bcc626e86e5a0973c1188a0a/site/art/castle.png) and its [source](https://github.com/maplepreneur/vampiric-web/blob/b06730eb9a792342bcc626e86e5a0973c1188a0a/site/art/castle.py). The source groups the island, bridge, windows and shoreline together. The original website shading is omitted to leave room for a wider sky and a different crop on each screen. The renderer uses these layers locally and requires no remote artwork or font files.
+The [nine editable layers](../artwork/) come from the [Vampiric Web castle illustration](https://github.com/VampiricHQ/web/blob/b06730eb9a792342bcc626e86e5a0973c1188a0a/site/art/castle.png) and its [source](https://github.com/VampiricHQ/web/blob/b06730eb9a792342bcc626e86e5a0973c1188a0a/site/art/castle.py). The source groups the island, bridge, windows and shoreline together. The original website shading is omitted to leave room for a wider sky and a different crop on each screen. The renderer uses these layers locally and requires no remote artwork or font files.
 
 © 2026 Maplepreneur and Vampiric Web contributors. [MIT licence](../artwork/LICENSE).
