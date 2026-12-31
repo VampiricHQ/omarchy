@@ -257,7 +257,8 @@ def exercise(home):
     marks = ["vampiric-web","vampiric-tech","vampiric-cli","hemocortex","vampiric-cloud",
              "vampiric-site","vampiriccloud-site",
              "original-vampiric","original-vampiric-tech","original-vampiric-cloud",
-             "original-vampiric-cloud-sky","original-hemocortex"]
+             "original-vampiric-cloud-sky","original-hemocortex","original-hemocortex-tidepool"]
+    assert menu["appearance.vampiric.wallpapers.tidepool"]["label"] == "Skim"
     for target in ("bar", "launcher"):
         for name in marks:
             for mode in ("still", "animated"):
@@ -307,7 +308,7 @@ def exercise(home):
     assert (cfg / "icons/vampiric/t3code.svg").read_bytes() == (REPO / "logo/mark.svg").read_bytes()
     assert Path(bar()["right"][0]["source"]).is_file()
     assert bar()["right"][2] == layout["right"][2]
-    for name in ("vampiric-cli", "vampiric-cloud", "hemocortex",
+    for name in ("vampiric-cli", "vampiric-cloud", "hemocortex", "original-hemocortex-tidepool",
                  "vampiric-site", "vampiriccloud-site"):
         bar_choice = (state / "vampiric/bar-logo").read_text()
         run(switch, "logo", "launcher", name, "animated")
@@ -330,6 +331,7 @@ def exercise(home):
         ("observatory", "5-observatory"),
         ("vampiric-tech", "5-observatory"),
         ("tidepool", "6-tidepool"),
+        ("skim", "6-tidepool"),
         ("night-shift", "7-night-shift"),
         ("stargazer", "8-stargazer"),
         ("moonrise", "9-moonrise"),

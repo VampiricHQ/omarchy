@@ -8,7 +8,7 @@ The Archive comes from [Hemocortex](https://hemocortex.com/brand/). A stained-gl
 
 The Observatory comes from [Vampiric Tech](https://vampiric.tech/brand/). Bats pass the telescope as a meteor streaks across the sky and starlight ripples on the lake. With Vampiric active, run `vampiric-theme observatory loop` for the video or `vampiric-theme observatory still` for the image.
 
-In Tidepool, the [Hemocortex star spins](../logo/marks/hemocortex-animated.webp) as the layers separate. A pink drop hits the middle layer, sending out a cyan pulse and a pair of sparks. Night Shift repeats the animation in the fourth mark. Watch the second mark for the [Vamp CLI wink and bite](../logo/marks/vampiric-cli-animated.webp) and the last for the [Cloud bat in flight](../logo/marks/vampiric-cloud-animated.webp). Stargazer places the Vampiric Tech badge over the observatory. In Moonrise, the same bat flaps and glides inside the Cloud cutout above Nightfall. Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
+In Skim, the [Hemocortex ring](../logo/marks/hemocortex-animated.webp) scans the drop from bottom to top. Three rows of lights appear, then fade as the ring returns. Choose `vampiric-theme skim` or use the existing `tidepool` alias. Night Shift repeats the animation in the fourth mark. Watch the second mark for the [Vamp CLI wink and bite](../logo/marks/vampiric-cli-animated.webp) and the last for the [Cloud bat in flight](../logo/marks/vampiric-cloud-animated.webp). Stargazer places the Vampiric Tech badge over the observatory. In Moonrise, the same bat flaps and glides inside the Cloud cutout above Nightfall. Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 
 | Scene | Desktop | Portrait |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ In Tidepool, the [Hemocortex star spins](../logo/marks/hemocortex-animated.webp)
 | Nightfall | [Still](../backgrounds/3-nightfall.png) · [Motion](../backgrounds/loops/3-nightfall.mp4) | [Still](../backgrounds/portraits/3-nightfall.png) · [Motion](../backgrounds/portraits/loops/3-nightfall.mp4) |
 | The Archive | [Still](../backgrounds/4-archive.png) · [Motion](../backgrounds/loops/4-archive.mp4) | [Still](../backgrounds/portraits/4-archive.png) · [Motion](../backgrounds/portraits/loops/4-archive.mp4) |
 | The Observatory | [Still](../backgrounds/5-observatory.png) · [Motion](../backgrounds/loops/5-observatory.mp4) | [Still](../backgrounds/portraits/5-observatory.png) · [Motion](../backgrounds/portraits/loops/5-observatory.mp4) |
-| Tidepool | [Still](../backgrounds/6-tidepool.png) · [Motion](../backgrounds/loops/6-tidepool.mp4) | [Still](../backgrounds/portraits/6-tidepool.png) · [Motion](../backgrounds/portraits/loops/6-tidepool.mp4) |
+| Skim | [Still](../backgrounds/6-tidepool.png) · [Motion](../backgrounds/loops/6-tidepool.mp4) | [Still](../backgrounds/portraits/6-tidepool.png) · [Motion](../backgrounds/portraits/loops/6-tidepool.mp4) |
 | Night Shift | [Still](../backgrounds/7-night-shift.png) · [Motion](../backgrounds/loops/7-night-shift.mp4) | [Still](../backgrounds/portraits/7-night-shift.png) · [Motion](../backgrounds/portraits/loops/7-night-shift.mp4) |
 | Stargazer | [Still](../backgrounds/8-stargazer.png) · [Motion](../backgrounds/loops/8-stargazer.mp4) | [Still](../backgrounds/portraits/8-stargazer.png) · [Motion](../backgrounds/portraits/loops/8-stargazer.mp4) |
 | Moonrise | [Still](../backgrounds/9-moonrise.png) · [Motion](../backgrounds/loops/9-moonrise.mp4) | [Still](../backgrounds/portraits/9-moonrise.png) · [Motion](../backgrounds/portraits/loops/9-moonrise.mp4) |
@@ -44,7 +44,7 @@ uv run motion/render.py --output "$out"
 uv run motion/verify.py "$out"
 ```
 
-To check all shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight and Midnight against their source frames, checks all five four-second bar animations and tracks the Hemocortex drop, the Cloud wingbeats and the opening brackets of vampiric.dev. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
+To check all shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight and Midnight against their source frames, checks all six four-second bar animations and tracks the Hemocortex scan, the historical Tidepool drop, the Cloud wingbeats and the opening brackets of vampiric.dev. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
 
 ## Artwork
 

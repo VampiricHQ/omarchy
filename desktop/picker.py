@@ -22,11 +22,12 @@ MARKS = {
     "original-vampiric-cloud": "Original Cloud",
     "original-vampiric-cloud-sky": "Original Cloud · Sky",
     "original-hemocortex": "Original Hemocortex",
+    "original-hemocortex-tidepool": "Original Hemocortex · Tidepool",
 }
 SCENES = {
     "twilight": "Twilight", "midnight": "Midnight", "nightfall": "Nightfall",
     "archive": "The Archive", "observatory": "The Observatory",
-    "tidepool": "Tidepool", "night-shift": "Night Shift",
+    "tidepool": "Skim", "night-shift": "Night Shift",
     "stargazer": "Stargazer", "moonrise": "Moonrise",
 }
 

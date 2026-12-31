@@ -31,7 +31,10 @@ def verify_mark(name):
         if name == "vampiric-cli":
             assert frames[0] == frames[-1], "Vamp CLI should return to rest"
         rgba = np.frombuffer(b"".join(frames), "uint8").reshape(-1, 128, 128, 4)
-        seam = np.abs(rgba[0].astype(np.int16) - rgba[-1]).mean()
+        # Lossless WebP can retain arbitrary RGB under transparent pixels.
+        # Compare visible colours at the seam, including the alpha channel.
+        ends = np.stack([np.asarray(Image.fromarray(rgba[i]).convert("RGBa")) for i in (0, -1)])
+        seam = np.abs(ends[0].astype(np.int16) - ends[1]).mean()
         assert seam < 1, f"{name} jumps at the loop point"
         if name in ("vampiric-cloud", "vampiriccloud-site"):
             # Follow the transparent opening inside each wing. A pulse of
@@ -41,6 +44,19 @@ def verify_mark(name):
                 heights = [np.where(wing)[0].mean() for wing in openings if wing.any()]
                 assert np.ptp(heights) > 10, "Missing wingbeat in the Cloud cutout"
         if name == "hemocortex":
+            assert len(frames) == 96, "Expected 24 Hemocortex frames per second"
+            # The tilted ring reveals pairs of cyan lights from bottom to top.
+            # Check that each layer stays lit, then clears for the next scan.
+            red, green, blue, alpha = rgba[:, :, 42:55].transpose(3, 0, 1, 2)
+            cyan = (red < 180) & (green > 210) & (blue > 230) & (alpha > 240)
+            lit = np.stack(
+                [cyan[:, y-1:y+2].sum(axis=(1, 2)) >= 10 for y in (91, 71, 47)], axis=1
+            )
+            assert not lit[[0, -1]].any() and lit[46:50].all(), "Missing database lights"
+            # Ignore the brief glint when the scanning ring passes a layer.
+            first = (lit[:-2] & lit[1:-1] & lit[2:]).argmax(axis=0)
+            assert first[0] < first[1] < first[2], "Expected an upward scan"
+        if name == "original-hemocortex-tidepool":
             assert len(frames) == 96, "Expected 24 Hemocortex frames per second"
             # The pink drop crosses the gap, then the middle layer lights up cyan.
             red, green, blue, alpha = rgba[:, 65, 64].T
@@ -132,7 +148,7 @@ def verify(root, name, portrait, first=None):
 if __name__ == "__main__":
     location = Path(sys.argv[1]) if len(sys.argv) == 2 else BASE / "backgrounds"
     if location.resolve() == BASE / "backgrounds":
-        for mark in ("vampiric-cli", "vampiric-cloud", "hemocortex",
+        for mark in ("vampiric-cli", "vampiric-cloud", "hemocortex", "original-hemocortex-tidepool",
                      "vampiric-site", "vampiriccloud-site"):
             verify_mark(mark)
     for index, name in enumerate(NAMES):

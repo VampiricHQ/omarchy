@@ -46,7 +46,7 @@ case $action in
     printf 'Switched to %s\n' "$dest" ;;
   logo)
     "$root/desktop/manage" select "${@:2}" ;;
-  twilight|midnight|nightfall|archive|hemocortex|observatory|vampiric-tech|tidepool|night-shift|stargazer|moonrise)
+  twilight|midnight|nightfall|archive|hemocortex|observatory|vampiric-tech|skim|tidepool|night-shift|stargazer|moonrise)
     if [[ $current != vampiric ]]; then echo 'Switch to Vampiric first.' >&2; exit 1; fi
     case $action in
       twilight) stem=1-twilight ;;
@@ -54,7 +54,7 @@ case $action in
       nightfall) stem=3-nightfall ;;
       archive|hemocortex) stem=4-archive ;;
       observatory|vampiric-tech) stem=5-observatory ;;
-      tidepool) stem=6-tidepool ;;
+      skim|tidepool) stem=6-tidepool ;;
       night-shift) stem=7-night-shift ;;
       stargazer) stem=8-stargazer ;;
       moonrise) stem=9-moonrise ;;
@@ -73,5 +73,5 @@ case $action in
     omarchy theme bg set "$file" 7>&- ;;
   *) printf '%s\n' 'Usage: vampiric-theme [toggle|vampiric|maplepreneur|back|status]' \
        '       vampiric-theme logo {bar|launcher} NAME {still|animated}' \
-       '       vampiric-theme {twilight|midnight|nightfall|archive|observatory|tidepool|night-shift|stargazer|moonrise} [auto|loop|still] [landscape|portrait]' >&2; exit 2 ;;
+       '       vampiric-theme {twilight|midnight|nightfall|archive|observatory|skim|tidepool|night-shift|stargazer|moonrise} [auto|loop|still] [landscape|portrait]' >&2; exit 2 ;;
 esac
