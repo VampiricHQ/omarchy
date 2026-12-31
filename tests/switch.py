@@ -44,6 +44,8 @@ match command:
         shutil.copy2(path, hooks / Path(path).name)
     case ["omarchy-shell", "shell", "rescanPlugins"]:
         pass
+    case ["omarchy-shell", "shell", "toggle", "omarchy.menu", payload]:
+        assert json.loads(payload) == {"menu": "appearance.vampiric"}
     case ["omarchy", "icons", "current", "--id"]:
         print((current / "icons.name").read_text().strip())
     case ["omarchy", "icons", "set", name]:
@@ -206,6 +208,10 @@ def exercise(home):
         ],
     }
     (cfg / "shell.json").write_text(json.dumps({"bar": {"layout": layout}}))
+    menu_file = cfg / "extensions/omarchy-menu.jsonc"
+    menu_file.parent.mkdir(parents=True)
+    old_menu = '// Keep my other menus\n{\n  "appearance.maplepreneur": {"label":"Maplepreneur"},\n  "appearance.vampiric": {"label":"Vampiric Theme"},\n}\n'
+    menu_file.write_text(old_menu)
     (home / "preferences.json").write_text(json.dumps(before))
     (current / "theme.name").write_text("maplepreneur\n")
     (current / "icons.name").write_text("maplepreneur\n")
@@ -242,6 +248,28 @@ def exercise(home):
     run(install)
     run(install)
     assert bar() == layout and settings() == before
+    app = home / ".local/share/applications/vampiric-theme.desktop"
+    assert "Exec=vampiric-theme picker" in app.read_text()
+    run(switch, "picker")
+    import re
+    menu = json.loads(re.sub(r",(\s*})", r"\1", re.sub(r"^\s*//[^\n]*", "", menu_file.read_text(), flags=re.M)))
+    assert menu["appearance.maplepreneur"]["label"] == "Maplepreneur"
+    marks = ["vampiric-web","vampiric-tech","vampiric-cli","hemocortex","vampiric-cloud",
+             "original-vampiric","original-vampiric-tech","original-vampiric-cloud",
+             "original-vampiric-cloud-sky","original-hemocortex"]
+    for target in ("bar", "launcher"):
+        for name in marks:
+            for mode in ("still", "animated"):
+                action = menu[f"appearance.vampiric.{target}.{name}.{mode}"]["action"]
+                assert f"logo {target} {name} {mode}" in action
+    run(switch, "logo", "bar", "hemocortex", "animated")
+    run(switch, "logo", "launcher", "original-vampiric-cloud", "animated")
+    run(install)
+    assert (state / "vampiric/bar-logo").read_text().strip() == "hemocortex animated"
+    assert (cfg / "icons/vampiric/t3code.svg").read_bytes() == (REPO / "logo/marks/original-vampiric-cloud-animated.svg").read_bytes()
+    assert bar() == layout and settings() == before
+    run(switch, "logo", "launcher", "../custom", "animated", success=False)
+    run(switch, "logo", "launcher", "vampiric-tech", "still")
     assert switch.is_symlink() and switch.resolve().is_file()
     assert (home / ".local/share/icons/Vampiric-Cursors/cursors/left_ptr").read_bytes()[
         :4
@@ -251,6 +279,8 @@ def exercise(home):
     assert not (cfg / "icons/vampiric/grok-bot.svg").exists()
     run(switch, "midnight", success=False)
     run(switch, "nightfall", success=False)
+    run(switch, "archive", success=False)
+    run(switch, "observatory", success=False)
     run(switch, "invalid", success=False)
     run(switch)
     run(switch, "vampiric")
@@ -264,16 +294,30 @@ def exercise(home):
     }
     assert (current / "icons.name").read_text().strip() == "vampiric"
     assert (themes / "vampiric.png").read_bytes() == (
-        REPO / "backgrounds/1-twilight.png"
+        REPO / "backgrounds/5-observatory.png"
     ).read_bytes()
     assert (themes / "vampiric.json").read_bytes() == (REPO / "t3/vampiric.json").read_bytes()
-    assert bar()["left"][0] == {"id": "vampiric.logo", "custom": True}
+    assert len(bar()["left"]) == 1
+    assert bar()["right"][-1]["id"] == "vampiric.logo" and bar()["right"][-1]["custom"]
+    assert (cfg / "icons/vampiric/t3code.svg").read_bytes() == (REPO / "logo/mark.svg").read_bytes()
     assert Path(bar()["right"][0]["source"]).is_file()
     assert bar()["right"][2] == layout["right"][2]
+    run(switch, "logo", "launcher", "vampiric-cli", "animated")
+    for alias in ("t3code", "Vampiric", "omarchy"):
+        assert (cfg / f"icons/vampiric/{alias}.svg").read_bytes() == (REPO / "logo/marks/vampiric-cli-animated.svg").read_bytes()
+    assert (state / "vampiric/bar-logo").read_text().strip() == "hemocortex animated"
     for name, stem in (
         ("twilight", "1-twilight"),
         ("midnight", "2-midnight"),
         ("nightfall", "3-nightfall"),
+        ("archive", "4-archive"),
+        ("hemocortex", "4-archive"),
+        ("observatory", "5-observatory"),
+        ("vampiric-tech", "5-observatory"),
+        ("tidepool", "6-tidepool"),
+        ("night-shift", "7-night-shift"),
+        ("stargazer", "8-stargazer"),
+        ("moonrise", "9-moonrise"),
     ):
         run(switch, name)
         assert (current / "background").readlink() == current / f"theme/backgrounds/{stem}.png"
@@ -287,9 +331,14 @@ def exercise(home):
         ):
             run(switch, name, mode)
             assert str((current / "background").readlink()).endswith(f"/{sub}/{stem}.{ext}")
-    run(switch, "nightfall", "invalid", success=False)
-    status = run(switch, "status")
-    assert "Desktop  vampiric" in status and "Scene    3-nightfall.png" in status
+            run(switch, name, mode, "portrait")
+            assert (current / "background").readlink().parent.name == ("loops" if mode == "loop" else "portraits")
+            slug = stem.split("-", 1)[1]
+            action = menu[f"appearance.vampiric.wallpapers.{slug}.portrait-{mode}"]["action"]
+            assert f"{slug} {mode} portrait" in action
+        run(switch, name, "invalid", success=False)
+        status = run(switch, "status")
+        assert "Desktop  vampiric" in status and f"Scene    {stem}.png" in status
     run(switch, "toggle")
     assert bar() == layout and settings() == before
     assert (current / "theme.name").read_text().strip() == "maplepreneur"
@@ -327,6 +376,8 @@ def exercise(home):
     assert colour.read_text() == "custom palette"
     run(switch, "vampiric")
     run(install, "--uninstall")
+    assert menu_file.read_text() == old_menu
+    assert not app.exists()
     assert bar() == layout and settings() == dict(before, t3="ocean")
     assert colour.read_text() == "custom palette"
     assert not switch.is_symlink() and not runtime.exists()

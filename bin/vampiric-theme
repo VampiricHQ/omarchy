@@ -14,10 +14,14 @@ case ${1:-toggle} in
   *) action=$1 ;;
 esac
 case $action in
+  picker)
+    omarchy-shell shell toggle omarchy.menu '{"menu":"appearance.vampiric"}' 7>&- ;;
   status)
     echo "Desktop  $current"
     echo "Scene    $(basename "$(readlink "$active/background" || :)")"
     echo "Icons    $(omarchy icons current --id)"
+    echo "Top bar  $(cat "$state/bar-logo")"
+    echo "Launcher $(cat "$state/launcher-logo")"
     echo "Cursor   $(gsettings get org.gnome.desktop.interface cursor-theme)"
     if command -v t3 >/dev/null; then t3 theme show 2>/dev/null | sed -n "1p"; fi
     exit 0 ;;
@@ -40,20 +44,34 @@ case $action in
       exit 1
     fi
     printf 'Switched to %s\n' "$dest" ;;
-  twilight|midnight|nightfall)
+  logo)
+    "$root/desktop/manage" select "${@:2}" ;;
+  twilight|midnight|nightfall|archive|hemocortex|observatory|vampiric-tech|tidepool|night-shift|stargazer|moonrise)
     if [[ $current != vampiric ]]; then echo 'Switch to Vampiric first.' >&2; exit 1; fi
     case $action in
       twilight) stem=1-twilight ;;
       midnight) stem=2-midnight ;;
       nightfall) stem=3-nightfall ;;
+      archive|hemocortex) stem=4-archive ;;
+      observatory|vampiric-tech) stem=5-observatory ;;
+      tidepool) stem=6-tidepool ;;
+      night-shift) stem=7-night-shift ;;
+      stargazer) stem=8-stargazer ;;
+      moonrise) stem=9-moonrise ;;
+    esac
+    case ${3:-landscape} in
+      landscape) aspect= ;;
+      portrait) aspect=portraits/ ;;
+      *) echo 'Expected landscape or portrait' >&2; exit 2 ;;
     esac
     case ${2:-auto} in
-      auto) file=$active/theme/backgrounds/$stem.png ;;
-      loop) file=$active/theme/backgrounds/loops/$stem.mp4 ;;
-      still) file=$root/stills/$stem.png ;;
+      auto) file=$active/theme/backgrounds/$aspect$stem.png ;;
+      loop|animated) file=$active/theme/backgrounds/${aspect}loops/$stem.mp4 ;;
+      still) file=$root/stills/$aspect$stem.png ;;
       *) echo 'Expected auto, still or loop' >&2; exit 2 ;;
     esac
     omarchy theme bg set "$file" 7>&- ;;
   *) printf '%s\n' 'Usage: vampiric-theme [toggle|vampiric|maplepreneur|back|status]' \
-       '       vampiric-theme {twilight|midnight|nightfall} [auto|loop|still]' >&2; exit 2 ;;
+       '       vampiric-theme logo {bar|launcher} NAME {still|animated}' \
+       '       vampiric-theme {twilight|midnight|nightfall|archive|observatory|tidepool|night-shift|stargazer|moonrise} [auto|loop|still] [landscape|portrait]' >&2; exit 2 ;;
 esac

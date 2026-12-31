@@ -21,7 +21,7 @@ for f in (folder / "vampiric.png", folder / "vampiric.json"):
     if f.is_symlink() or (f.exists() and known.get(str(f)) != hashlib.sha256(f.read_bytes()).hexdigest()):
         sys.exit("Keeping custom T3 theme files. Select Vampiric from T3 manually.")
 PYTHON
-  cp "$root/stills/1-twilight.png" "$folder/vampiric.png"
+  cp "$root/stills/5-observatory.png" "$folder/vampiric.png"
   t3 theme set "$root/t3/vampiric.json"
   python3 - "$folder" "${prior%/*}/t3-files.json" <<'PYTHON'
 from pathlib import Path

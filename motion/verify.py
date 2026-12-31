@@ -97,6 +97,8 @@ if __name__ == "__main__":
         verify(location, name, False, poster)
         verify(location / "portraits", name, True, poster)
     # Temporary outputs of render.py contain only the two layered scenes.
-    if location.resolve() == BASE / "backgrounds" or (location / "3-nightfall.png").exists():
-        verify(location, "3-nightfall", False)
-        verify(location / "portraits", "3-nightfall", True)
+    for name in ("3-nightfall", "4-archive", "5-observatory", "6-tidepool",
+                 "7-night-shift", "8-stargazer", "9-moonrise"):
+        if location.resolve() == BASE / "backgrounds" or (location / f"{name}.png").exists():
+            verify(location, name, False)
+            verify(location / "portraits", name, True)

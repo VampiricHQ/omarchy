@@ -36,9 +36,12 @@ def svg(s):
     return '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24">' + s + '</svg>\n'
 
 
-# The winged V and pink drop, from the Vampiric Web navigation mark.
-V = layer(shape('M4 26Q27 7 48 23L64 52 80 23Q101 7 124 26L110 56Q105 40 90 42L81 77 74 65 64 84 54 65 47 77 38 42Q23 40 18 56Z', LILAC)
-          + shape('M64 91C61 97 54 104 54 109a10 10 0 0 0 20 0C74 104 67 97 64 91Z', PINK), 'scale(.1875)')
+# Reuse the menu artwork without a second crest around the T3 Code icon.
+TECH_MARK = (HERE.parent/'logo/mark.svg').read_text()
+TECH = layer(TECH_MARK.split('</title>', 1)[1].split('</svg>', 1)[0], 'scale(.1875)')
+
+# The Web asset already uses a 24-unit view box.
+V = (HERE.parent/'logo/marks/vampiric-web.svg').read_text().split('</title>', 1)[1].split('</svg>', 1)[0]
 DROP = 'M12 1C11 5 4 10 4 15a8 8 0 1 0 16 0C20 10 13 5 12 1Z'
 MOON = shape('M16 2C9 10 14 17 22 15A10.4 10.4 0 1 1 16 2', LILAC) + line('M18 5v6M15 8h6', PINK, 1.8)
 SLASH = line('M3 3L21 21', INK, 5) + line('M3 3L21 21', CORAL, 2.5)
@@ -175,7 +178,7 @@ def glyphs():
     pin = shape('M12 23Q3 12 4 8A8 8 0 0 1 20 8Q21 12 12 23',PINK)+dot(12,9,3.5,INK)
     pie = ring(12,12,9,LILAC,3)+line('M12 3V12H21',PINK,2)
     g = {
-        'Vampiric':V, 'Blood':shape(DROP,PINK)+line('M8 14Q7 17 11 19',WHITE),
+        'Vampiric':V, 'T3CodeBadge':TECH, 'Blood':shape(DROP,PINK)+line('M8 14Q7 17 11 19',WHITE),
         '1Password':ring(12,12,9,CYAN,2.8)+line('M12 8V16',WHITE,3),
         'AI':AGENT, 'Anthropic':line('M1 19L8 4L15 19M4 14H12',WHITE,3)+line('M15 4L22 19',PINK,3),
         'Antigravity':line('M2 17Q6 3 12 3Q18 3 22 17M2 17Q12 9 22 17',CYAN),
@@ -240,7 +243,7 @@ def glyphs():
         g['File'+n] = file + layer(source,'translate(6.8 9) scale(.46)')
     for n,source in {'Code':code,'Documents':book,'Downloads':line('M12 2V21M3 12L12 21L21 12',WHITE,4),'Music':music,'Open':line('M2 21L6 4H23L19 21Z',INK,3),'Pictures':image,'Public':contact,'Remote':GLOBE,'Videos':film}.items():
         g['Folder'+n]=folder+layer(source.replace(WHITE,INK).replace(LILAC,INK).replace(CYAN,INK).replace(PINK,INK),'translate(7.2 10) scale(.40)')
-    for word in 'BattleNet:BN Brain:BR Bug:BG Canva:C ChessCom:CH ChessKnight:KN DJI:DJ Dota:DT GoogleForms:GF GoogleTranslate:GT Herdr:HR IntelliJ:IJ JetBrains:JB JetBrainsAir:JA Kimi:K LinkedIn:IN MTG:MT MuseCode:MC Notion:N PiCode:PI PostgreSQL:PG Qwen:Q SublimeText:S Sushi:SU T3CodeBadge:T3 Telescope:TE Underlords:UL WPT:WP Webflow:W Worker:WK Zed:Z'.split():
+    for word in 'BattleNet:BN Brain:BR Bug:BG Canva:C ChessCom:CH ChessKnight:KN DJI:DJ Dota:DT GoogleForms:GF GoogleTranslate:GT Herdr:HR IntelliJ:IJ JetBrains:JB JetBrainsAir:JA Kimi:K LinkedIn:IN MTG:MT MuseCode:MC Notion:N PiCode:PI PostgreSQL:PG Qwen:Q SublimeText:S Sushi:SU Telescope:TE Underlords:UL WPT:WP Webflow:W Worker:WK Zed:Z'.split():
         app, mark=word.split(':')
         g[app]=monogram(mark)
     return g
@@ -260,14 +263,17 @@ def drawings():
     # Small tray marks shed their device frame so the badge stays legible at 16 px.
     symbols=statuses()
     symbols.update({'app-'+name:g for name,g in applications.items()})
-    return {name:svg(seal(g)) for name,g in applications.items()}, {name:svg(g) for name,g in symbols.items()}
+    apps = {name:svg(seal(g)) for name,g in applications.items()}
+    bar = {name:svg(g) for name,g in symbols.items()}
+    apps['T3CodeBadge'] = TECH_MARK
+    return apps, bar
 
 
 def preview():
     icons = glyphs()
     pieces=[]
     for i,name in enumerate('Vampiric Blood T3CodeBadge Terminal FileManager RubyMine ChatGPT Chrome GitHub Docker WhatsApp OpenCode Hex Spotify Discord Slack Gmail Kimi GoogleDrive FolderCode TaskList Keyboard X YouTube'.split()):
-        pieces.append(layer(seal(icons[name]),'translate(%s %s) scale(2)'%(24+(i%12)*62,22+(i//12)*65)))
+        pieces.append(layer(TECH if name == 'T3CodeBadge' else seal(icons[name]),'translate(%s %s) scale(2)'%(24+(i%12)*62,22+(i//12)*65)))
     for i,(name,path) in enumerate(statuses().items()):
         pieces.append(layer(path,'translate(%s %s)'%(29+(i%18)*41,166+(i//18)*34)))
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 390" width="1560" height="780">' + box(0,0,780,390,14,NIGHT)+''.join(pieces)+'</svg>'

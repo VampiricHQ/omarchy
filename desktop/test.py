@@ -67,7 +67,10 @@ esac
         for p in root.rglob('*.svg'):
             ET.parse(p)
             assert all(k not in p.name.lower() for k in ('grok-bot','grokbot','obsidian'))
-    assert (apps/'t3-code.svg').is_file()
+    mark = (HERE.parent/'logo/mark.svg').read_bytes()
+    for icon in (apps/'t3-code.svg', apps/'t3code.svg', desktop/'scalable/apps/com.t3tools.T3Code.svg'):
+        assert icon.read_bytes() == mark, icon
+    assert mark.split(b"</title>")[1].split(b"</svg>")[0] in (cache/"art/app-T3CodeBadge.svg").read_bytes()
     assert not (apps/'grok-bot.svg').exists() and not (apps/'obsidian.svg').exists()
     if shutil.which('node'):
         subprocess.run(['node',HERE/'test-states.cjs',cache],check=True)

@@ -9,6 +9,9 @@ import subprocess
 import sys
 
 source = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(source / "desktop"))
+import picker
 home = Path.home()
 cfg = home / ".config/omarchy"
 theme = cfg / "themes/vampiric"
@@ -42,7 +45,12 @@ def check(path, prior):
 
 
 def sources():
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    yield source / "vampiric-theme.desktop", data / "applications/vampiric-theme.desktop"
     yield source / "colors.toml", theme / "colors.toml"
+    yield source / "logo/mark.svg", runtime / "logo/mark.svg"
+    for image in (source / "logo/marks").glob("*.svg"):
+        yield image, runtime / "logo/marks" / image.name
     for part, target in [("backgrounds", theme / "backgrounds"),
                          ("logo", cfg / "plugins/vampiric.logo"),
                          ("bin", runtime / "bin"), ("t3", runtime / "t3"),
@@ -58,6 +66,8 @@ def sources():
     yield source / "cursor/env.sh", home / ".config/uwsm/env.d/61-vampiric-cursor.sh"
     for still in (source / "backgrounds").glob("*.png"):
         yield still, runtime / "stills" / still.name
+    for still in (source / "backgrounds/portraits").glob("*.png"):
+        yield still, runtime / "stills/portraits" / still.name
 
 
 def record():
@@ -77,6 +87,7 @@ def install():
             if folder.exists() or folder.is_symlink():
                 sys.exit(f"Found an existing installation at {folder}. No changes made.")
     files = list(sources())
+    picker.menu("check")
     for src, dst in files:
         check(dst, owned)
     check(command, owned)
@@ -104,6 +115,7 @@ def install():
             owned[str(file)] = digest(file)
     record()
     run(runtime / "desktop/manage", "install")
+    picker.menu("install")
     if shutil.which("omarchy-shell"):
         subprocess.run(["omarchy-shell", "shell", "rescanPlugins"], timeout=12, check=False)
     print(f"Installed. Run {command} to switch.")
@@ -116,6 +128,7 @@ def uninstall():
         run(command, "back")
     if (state / "started").exists():
         sys.exit("Switch away from Vampiric before removal.")
+    picker.menu("remove")
     run(runtime / "desktop/manage", "uninstall")
     folders = set()
     for name, expected in owned.items():

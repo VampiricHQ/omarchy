@@ -8,7 +8,7 @@ The loop demonstrates example state changes. Live icons follow the machine. Blue
 
 ## What changes
 
-- The launcher, dock and file manager use 177 app, folder and file symbols. Each mark sits in a lilac crest with the pink drop. The tray uses a smaller unframed version, plus a Webflow mark.
+- The launcher, dock and file manager use 177 app, folder and file symbols. **Vampiric Theme → Launcher logo** changes the Vampiric, Omarchy and T3 Code icons together. The top bar has its own choice. The Web icon keeps its winged V. Most other symbols sit in a lilac crest with the pink drop.
 - The [alias map](aliases.json) has 569 launcher names and 1,400 freedesktop names. Local RubyMine Toolbox names are discovered during installation. Grok Bot and Obsidian stay outside both sets.
 - The bar can style 16 Omarchy widgets. It keeps each widget’s ID, position, controls, shortcuts, labels and settings. Matching standalone workspace, network, monitor and agent clones inherit the same treatment. Existing custom sources and service plugins such as Windscribe keep their own controls.
 - Applications can cache their icons until reopened. The desktop pack has no font dependency.

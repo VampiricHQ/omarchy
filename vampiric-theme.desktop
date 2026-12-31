@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vampiric Theme
+Comment=Choose the top bar logo, launcher logo or wallpaper
+Exec=vampiric-theme picker
+Icon=vampiric
+Categories=Settings;DesktopSettings;
+Keywords=Appearance;Background;Logo;Vampiric;
+Terminal=false

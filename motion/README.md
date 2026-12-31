@@ -1,14 +1,26 @@
-# Castle wallpapers
+# Vampiric wallpapers
 
 Twilight looks across the lake. The pennant, bats and clouds move independently, and the lights from the bridge break into ripples. Midnight moves in closer to the gatehouse. Snow passes in front of the towers at two depths, with the moon behind the western ridge.
 
-Nightfall comes from Vampiric Cloud, a product of Voxel North. Bats cross a full moon above drifting clouds. Its portrait version follows the same flight in a closer view. With Vampiric active, run `vampiric-theme nightfall loop` for the video or `vampiric-theme nightfall still` for the static image.
+Nightfall comes from [Vampiric Cloud](https://vampiric.cloud/). Bats cross a full moon above drifting clouds. Its portrait version follows the same flight in a closer view. With Vampiric active, run `vampiric-theme nightfall loop` for the video or `vampiric-theme nightfall still` for the static image.
+
+The Archive comes from [Hemocortex](https://hemocortex.com/brand/). A stained-glass blood drop pulses above the lake as bats pass the tower. With Vampiric active, run `vampiric-theme archive still` for the image or `vampiric-theme archive loop` for the video.
+
+The Observatory comes from [Vampiric Tech](https://vampiric.tech/brand/). Bats pass the telescope as a meteor streaks across the sky and starlight ripples on the lake. With Vampiric active, run `vampiric-theme observatory loop` for the video or `vampiric-theme observatory still` for the image.
+
+Tidepool shows the three-layer Hemocortex drop. Night Shift brings all five marks together. Stargazer places the Vampiric Tech badge over the observatory, and Moonrise pairs the Cloud cutout with Nightfall. Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 
 | Scene | Desktop | Portrait |
 | --- | --- | --- |
 | Twilight | [Still](../backgrounds/1-twilight.png) · [Motion](../backgrounds/loops/1-twilight.mp4) | [Still](../backgrounds/portraits/1-twilight.png) · [Motion](../backgrounds/portraits/loops/1-twilight.mp4) |
 | Midnight | [Still](../backgrounds/2-midnight.png) · [Motion](../backgrounds/loops/2-midnight.mp4) | [Still](../backgrounds/portraits/2-midnight.png) · [Motion](../backgrounds/portraits/loops/2-midnight.mp4) |
 | Nightfall | [Still](../backgrounds/3-nightfall.png) · [Motion](../backgrounds/loops/3-nightfall.mp4) | [Still](../backgrounds/portraits/3-nightfall.png) · [Motion](../backgrounds/portraits/loops/3-nightfall.mp4) |
+| The Archive | [Still](../backgrounds/4-archive.png) · [Motion](../backgrounds/loops/4-archive.mp4) | [Still](../backgrounds/portraits/4-archive.png) · [Motion](../backgrounds/portraits/loops/4-archive.mp4) |
+| The Observatory | [Still](../backgrounds/5-observatory.png) · [Motion](../backgrounds/loops/5-observatory.mp4) | [Still](../backgrounds/portraits/5-observatory.png) · [Motion](../backgrounds/portraits/loops/5-observatory.mp4) |
+| Tidepool | [Still](../backgrounds/6-tidepool.png) · [Motion](../backgrounds/loops/6-tidepool.mp4) | [Still](../backgrounds/portraits/6-tidepool.png) · [Motion](../backgrounds/portraits/loops/6-tidepool.mp4) |
+| Night Shift | [Still](../backgrounds/7-night-shift.png) · [Motion](../backgrounds/loops/7-night-shift.mp4) | [Still](../backgrounds/portraits/7-night-shift.png) · [Motion](../backgrounds/portraits/loops/7-night-shift.mp4) |
+| Stargazer | [Still](../backgrounds/8-stargazer.png) · [Motion](../backgrounds/loops/8-stargazer.mp4) | [Still](../backgrounds/portraits/8-stargazer.png) · [Motion](../backgrounds/portraits/loops/8-stargazer.mp4) |
+| Moonrise | [Still](../backgrounds/9-moonrise.png) · [Motion](../backgrounds/loops/9-moonrise.mp4) | [Still](../backgrounds/portraits/9-moonrise.png) · [Motion](../backgrounds/portraits/loops/9-moonrise.mp4) |
 
 ![The castle, the reflection of bridge lanterns on the lake and bats against a pink sky](../backgrounds/1-twilight.png)
 
@@ -18,11 +30,13 @@ Nightfall comes from Vampiric Cloud, a product of Voxel North. Bats cross a full
 
 The PNGs belong in the Omarchy picker. Each has a matching video of the same name under `loops/` for the Omarchy Wallpaper Engine (OWE). The separately framed portrait files are available for a vertical screen, a per-output player or a vertical stream. A shared wallpaper renderer may crop the desktop version on a rotated monitor.
 
-All six videos run for 12 seconds at 24 fps without sound. The landscape files are 3840 × 2160 and the portrait files are 2160 × 3840. They use H.264, 8-bit 4:2:0 and Rec. 709. The first frame of each loop is the source of its still. Frame 288 begins the next cycle and is intentionally omitted from the video.
+All videos run for 12 seconds at 24 fps without sound. The landscape files are 3840 × 2160 and the portrait files are 2160 × 3840. They use H.264, 8-bit 4:2:0 and Rec. 709. The first frame of each loop is the source of its still. Frame 288 begins the next cycle and is intentionally omitted from the video.
 
 ## Rebuild and check
 
-The local renderer builds Twilight and Midnight from layers. Nightfall ships as finished artwork with the Voxel North credit. Run these from the repository root with [uv](https://docs.astral.sh/uv/), FFmpeg with libx264 and ffprobe. Python dependencies are declared in each script. The example writes to a temporary folder and leaves the installed artwork intact.
+The local renderer builds Twilight and Midnight from layers. The remaining seven scenes ship as finished artwork. To refresh The Observatory, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above, using the `5-observatory` filename stem.
+
+Run these commands from the repository root with [uv](https://docs.astral.sh/uv/), FFmpeg with libx264 and ffprobe. Python dependencies are declared in each script. The example writes to a temporary folder and leaves the installed artwork intact.
 
 ```sh
 out=$(mktemp -d)
@@ -30,7 +44,7 @@ uv run motion/render.py --output "$out"
 uv run motion/verify.py "$out"
 ```
 
-To check all six shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight and Midnight against their source frames. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
+To check all shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight and Midnight against their source frames. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
 
 ## Artwork
 

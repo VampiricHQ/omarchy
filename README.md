@@ -1,10 +1,10 @@
 # Vampiric for Omarchy
 
-A moonlit desktop for [Vampiric Web](https://github.com/maplepreneur/vampiric-web), the open-source web framework experiment for Blood. Switch to the castle for a coding session and return to your previous desktop with the same command.
+A moonlit desktop from the [Vampiric team](https://vampiric.tech/). Choose a scene from Vampiric Tech, [Vampiric Web](https://vampiric.dev/), [Vampiric Cloud](https://vampiric.cloud/) or [Hemocortex](https://hemocortex.com/). Switch back to your previous desktop with the same command.
 
-![Twilight, a castle on a lake beneath a pink sky](backgrounds/1-twilight.png)
+![The Observatory, a moonlit telescope above a mountain lake](backgrounds/5-observatory.png)
 
-[Twilight loop](backgrounds/loops/1-twilight.mp4) · [Midnight loop](backgrounds/loops/2-midnight.mp4) · [Nightfall loop](backgrounds/loops/3-nightfall.mp4) · [Portrait versions](backgrounds/portraits/) · [All icons](desktop/README.md) · [Cursor pack](cursor/README.md)
+[Twilight loop](backgrounds/loops/1-twilight.mp4) · [Midnight loop](backgrounds/loops/2-midnight.mp4) · [Nightfall loop](backgrounds/loops/3-nightfall.mp4) · [The Archive loop](backgrounds/loops/4-archive.mp4) · [The Observatory loop](backgrounds/loops/5-observatory.mp4) · [Portrait versions](backgrounds/portraits/) · [All icons](desktop/README.md) · [Cursor pack](cursor/README.md)
 
 ## Install
 
@@ -21,6 +21,17 @@ Review [install](install) and [the switcher](bin/vampiric-theme) before running 
 
 ## Switch
 
+Open **Vampiric Theme** in the application launcher, or choose **Appearance → Vampiric Theme** in the Omarchy menu. You can also run `vampiric-theme picker`. Choose **Top bar logo** and **Launcher logo** separately, then choose a mark and **Still** or **Animated**. Your choices persist between sessions, including when you select them before entering Vampiric.
+
+The current choices are Vampiric Tech, Vampiric Web, Vamp CLI, Vampiric Cloud and Hemocortex. The five earlier marks remain available under their original names. See the [logo files](logo/marks/) for the exact identifiers. To use the animated Tidepool mark on the bar and the still Web bat in the launcher, run
+
+```sh
+vampiric-theme logo bar hemocortex animated
+vampiric-theme logo launcher vampiric-web still
+```
+
+The bar respects Omarchy’s motion setting. The launcher supplies an animated SVG when requested. Icon viewers without SVG animation support show its still frame. Choose **Wallpapers** for nine scenes in landscape and portrait, each with **Still**, **Animated** and **Auto** modes. [Preview all nine scenes](motion/README.md).
+
 | Command | Result |
 | --- | --- |
 | `vampiric-theme` | Toggle between Vampiric and the theme you came from |
@@ -31,25 +42,33 @@ Review [install](install) and [the switcher](bin/vampiric-theme) before running 
 | `vampiric-theme twilight` | Return to the lakeside castle |
 | `vampiric-theme nightfall` | Choose the Vampiric Cloud scene with bats crossing the full moon |
 | `vampiric-theme nightfall loop` | Play the Nightfall video directly |
+| `vampiric-theme archive` | Choose [The Archive](backgrounds/4-archive.png), the Hemocortex wallpaper |
+| `vampiric-theme hemocortex` | Alias for `vampiric-theme archive` |
+| `vampiric-theme observatory` | Choose [The Observatory](backgrounds/5-observatory.png), the Vampiric Tech wallpaper |
+| `vampiric-theme vampiric-tech` | Alias for `vampiric-theme observatory` |
+| `vampiric-theme tidepool` | Hemocortex on a dark field |
+| `vampiric-theme night-shift` | All five current marks together |
+| `vampiric-theme stargazer` | The Tech badge above the observatory |
+| `vampiric-theme moonrise loop portrait` | Cloud over Nightfall on a vertical screen |
 | `vampiric-theme twilight still` | Choose a still without an associated video |
 | `vampiric-theme midnight loop` | Select the video directly |
 | `vampiric-theme status` | Show the current scene, desktop, icons, cursor and T3 theme |
 
-Switch to Vampiric before choosing a scene. All three scenes accept `auto`, `still` or `loop`. The default, `auto`, selects a still paired with a 12-second video. OWE controls playback, including pausing while the desktop is covered. Each scene also includes a separate 2160 × 3840 portrait framing for a per-monitor renderer. A shared renderer may crop the landscape version.
+Switch to Vampiric before choosing a scene. Each scene accepts `auto`, `still` or `loop`. The default, `auto`, selects the theme PNG with a matching video available under `loops/`. Use `loop` to play the 12-second video directly or `still` for an unpaired image. OWE controls playback, including pausing while the desktop is covered. Each scene also includes a separate 2160 × 3840 portrait framing for a per-monitor renderer. A shared renderer may crop the landscape version.
 
-Click the winged V for the Omarchy menu, right-click for a terminal or middle-click to return. If you have a custom menu widget, its slot stays yours.
+Click the selected logo at the top right for the Omarchy menu, right-click for a terminal or middle-click to return. The menu returns to its original position on exit. Custom menu widgets stay in place.
 
 ![Midnight, snow falling at the castle entrance](backgrounds/2-midnight.png)
 
 ## What changes
 
-The dark Dracula palette uses Night for the canvas, Lilac for structure, Pink for the active action and Cyan for focus. The smooth winged V stays readable at menu size. The landscapes use pixel art for window light, clouds and reflections.
+The dark Dracula palette uses Night for the canvas, Lilac for structure, Pink for the active action and Cyan for focus. The menu and launcher default to the Vampiric Tech badge. The landscapes use pixel art for window light, clouds and reflections.
 
 ![Animated examples of the status icons](desktop/states.gif)
 
 - [Desktop](desktop/README.md) supplies 177 app and file symbols, status artwork and local renderers for supported bar widgets. The installer preserves their controls and leaves unsupported plugins in place. Some applications cache launcher icons until reopened.
 - [Cursor](cursor/README.md) provides 36 shapes in nine sizes with animated wait states. If a compatible Maplepreneur Noir pack is already installed, the local build preserves its exact outlines and hotspots. The standalone pack has original artwork.
-- [T3 Code](t3/vampiric.json) uses a dim castle background and separate editor, terminal and conversation colours. The hook uses the supported `t3 theme` commands and restores the previous selection on exit. If you choose another T3 theme by hand, it stays selected.
+- [T3 Code](t3/vampiric.json) uses a dim view of The Observatory and separate editor, terminal and conversation colours. The hook uses the supported `t3 theme` commands and restores the previous selection on exit. If you choose another T3 theme by hand, it stays selected.
 - The switcher skips Omarchy’s Obsidian, Grok, managed browser, boot splash and remote machine helpers for this invocation. Grok Bot and Obsidian have no Vampiric icon overrides. Use the switcher for those exclusions. A direct `omarchy theme set` follows Omarchy’s own app settings.
 - The previous desktop and T3 selection are local. Maplepreneur, its private settings and any account data are outside this repository.
 

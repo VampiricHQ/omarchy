@@ -14,6 +14,7 @@ import time
 
 sys.dont_write_bytecode = True
 import art
+import picker
 import widgets
 
 HERE = Path(__file__).resolve().parent
@@ -90,10 +91,21 @@ def replace_tree(folder, build):
             raise
 
 
-def install():
+def install(launcher=None):
     for folder in (LAUNCHER,DESKTOP,BAR):
         check_tree(folder)
     apps, symbols = art.drawings()
+    picker.STATE.mkdir(parents=True, exist_ok=True)
+    for target in ('bar','launcher'):
+        pref = picker.STATE / (target + '-logo')
+        if not pref.exists():
+            save(pref, "vampiric-tech still\n")
+    name, mode = (launcher or picker.selection('launcher')).split()
+    chosen = picker.artwork(name, mode).read_text()
+    if name == 'vampiric-tech' and mode == 'still':
+        chosen = art.TECH_MARK
+    for alias in ('Vampiric', 'Omarchy', 'T3CodeBadge'):
+        apps[alias] = chosen
     aliases = json.loads((HERE/'aliases.json').read_text())
     # JetBrains Toolbox can append a per-installation identifier.
     for entry in (DATA/'applications').glob('jetbrains-rubymine*.desktop'):
@@ -109,7 +121,8 @@ def install():
                     raise ValueError('Invalid icon alias')
                 p = root/rel
                 p.parent.mkdir(parents=True,exist_ok=True)
-                p.write_text(apps[name])
+                data = picker.artwork('vampiric-web', 'still').read_text() if p.name == 'vampiric-web.svg' else apps[name]
+                p.write_text(data)
         if key=='desktop':
             shutil.copyfile(HERE/'index.theme', root/'index.theme')
 
@@ -251,9 +264,24 @@ def uninstall():
             shutil.rmtree(folder)
 
 
+def select():
+    target, name, mode = sys.argv[2:]
+    if target not in ('bar', 'launcher') or not picker.artwork(name, mode).is_file():
+        raise ValueError('Unknown logo target or missing artwork')
+    selected = f'{name} {mode}'
+    if target == 'launcher':
+        install(selected)
+    save(picker.STATE / (target + '-logo'), selected + '\n')
+    if target == 'launcher' and run('omarchy', 'icons', 'current', '--id') == 'vampiric':
+        run('omarchy', 'icons', 'set', 'vampiric')
+    print(f'{target}: {picker.MARKS[name]} ({mode})')
+
+
 if __name__ == '__main__':
     actions = {'on':on,'off':off,'install':install,'uninstall':uninstall}
-    if len(sys.argv)!=2 or sys.argv[1] not in actions:
+    if len(sys.argv)==5 and sys.argv[1]=='select':
+        actions = {'select': select}
+    elif len(sys.argv)!=2 or sys.argv[1] not in actions:
         sys.exit('usage: desktop/manage install|on|off|uninstall')
     STATE.mkdir(parents=True,exist_ok=True,mode=0o700)
     with (STATE/'lock').open('a') as lock:
