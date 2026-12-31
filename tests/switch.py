@@ -255,6 +255,7 @@ def exercise(home):
     menu = json.loads(re.sub(r",(\s*})", r"\1", re.sub(r"^\s*//[^\n]*", "", menu_file.read_text(), flags=re.M)))
     assert menu["appearance.maplepreneur"]["label"] == "Maplepreneur"
     marks = ["vampiric-web","vampiric-tech","vampiric-cli","hemocortex","vampiric-cloud",
+             "vampiric-site","vampiriccloud-site",
              "original-vampiric","original-vampiric-tech","original-vampiric-cloud",
              "original-vampiric-cloud-sky","original-hemocortex"]
     for target in ("bar", "launcher"):
@@ -262,6 +263,10 @@ def exercise(home):
             for mode in ("still", "animated"):
                 action = menu[f"appearance.vampiric.{target}.{name}.{mode}"]["action"]
                 assert f"logo {target} {name} {mode}" in action
+                suffix = "-animated" if mode == "animated" else ""
+                art = Path(f"marks/{name}{suffix}.svg")
+                destination = cfg / "plugins/vampiric.logo" if target == "bar" else runtime / "logo"
+                assert (destination / art).read_bytes() == (REPO / "logo" / art).read_bytes()
     run(switch, "logo", "bar", "hemocortex", "animated")
     run(switch, "logo", "launcher", "original-vampiric-cloud", "animated")
     run(install)
@@ -302,7 +307,8 @@ def exercise(home):
     assert (cfg / "icons/vampiric/t3code.svg").read_bytes() == (REPO / "logo/mark.svg").read_bytes()
     assert Path(bar()["right"][0]["source"]).is_file()
     assert bar()["right"][2] == layout["right"][2]
-    for name in ("vampiric-cli", "vampiric-cloud"):
+    for name in ("vampiric-cli", "vampiric-cloud", "hemocortex",
+                 "vampiric-site", "vampiriccloud-site"):
         bar_choice = (state / "vampiric/bar-logo").read_text()
         run(switch, "logo", "launcher", name, "animated")
         svg = REPO / f"logo/marks/{name}-animated.svg"

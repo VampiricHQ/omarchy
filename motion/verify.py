@@ -30,17 +30,30 @@ def verify_mark(name):
         assert len(set(frames)) > 24, f"{name} is missing animation frames"
         if name == "vampiric-cli":
             assert frames[0] == frames[-1], "Vamp CLI should return to rest"
-        if name == "vampiric-cloud":
-            # The bat glides through the loop point, without pausing.
-            rgba = np.frombuffer(b"".join(frames), "uint8").reshape(-1, 128, 128, 4)
-            seam = np.abs(rgba[0].astype(np.int16) - rgba[-1]).mean()
-            assert seam < 1, "Cloud animation jumps at the loop point"
+        rgba = np.frombuffer(b"".join(frames), "uint8").reshape(-1, 128, 128, 4)
+        seam = np.abs(rgba[0].astype(np.int16) - rgba[-1]).mean()
+        assert seam < 1, f"{name} jumps at the loop point"
+        if name in ("vampiric-cloud", "vampiriccloud-site"):
             # Follow the transparent opening inside each wing. A pulse of
             # the whole cloud should not pass for a wingbeat.
             for x in (30, 88):
                 openings = rgba[:, 42:81, x:x + 10, 3] < 128
                 heights = [np.where(wing)[0].mean() for wing in openings if wing.any()]
                 assert np.ptp(heights) > 10, "Missing wingbeat in the Cloud cutout"
+        if name == "hemocortex":
+            assert len(frames) == 96, "Expected 24 Hemocortex frames per second"
+            # The pink drop crosses the gap, then the middle layer lights up cyan.
+            red, green, blue, alpha = rgba[:, 65, 64].T
+            drop = (red > 235) & (green < 150) & (blue > 175) & (alpha > 240)
+            flash = (rgba[:, 88, 34, 1] > 200) & (rgba[:, 88, 34, 3] > 240)
+            assert drop.any() and flash.any() and drop.argmax() < flash.argmax(), (
+                "Missing Hemocortex drop or impact"
+            )
+        if name == "vampiric-site":
+            # Both brackets open outwards around the star.
+            for edge in (0, -1):
+                positions = [np.where(f[60, :, 3] > 128)[0][edge] for f in rgba]
+                assert np.ptp(positions) >= 4, "Missing bracket movement"
         print(f"{path.name} · {len(frames)} frames · {elapsed} ms")
 
 
@@ -119,7 +132,8 @@ def verify(root, name, portrait, first=None):
 if __name__ == "__main__":
     location = Path(sys.argv[1]) if len(sys.argv) == 2 else BASE / "backgrounds"
     if location.resolve() == BASE / "backgrounds":
-        for mark in ("vampiric-cli", "vampiric-cloud"):
+        for mark in ("vampiric-cli", "vampiric-cloud", "hemocortex",
+                     "vampiric-site", "vampiriccloud-site"):
             verify_mark(mark)
     for index, name in enumerate(NAMES):
         frame_at = animate(bool(index))

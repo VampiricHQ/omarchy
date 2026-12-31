@@ -23,16 +23,16 @@ Review [install](install) and [the switcher](bin/vampiric-theme) before running 
 
 Open **Vampiric Theme** in the application launcher, or choose **Appearance → Vampiric Theme** in the Omarchy menu. You can also run `vampiric-theme picker`. Choose **Top bar logo** and **Launcher logo** separately, then choose a mark and **Still** or **Animated**. Your choices persist between sessions, including when you select them before entering Vampiric.
 
-The current choices are Vampiric Tech, Vampiric Web, Vamp CLI, Vampiric Cloud and Hemocortex. The five earlier marks remain available under their original names. See the [logo files](logo/marks/) for the exact identifiers. To use the animated Tidepool mark on the bar and the still Web bat in the launcher, run
+Choose from Vampiric Tech, Vampiric Web, Vamp CLI, Vampiric Cloud and Hemocortex. The two websites have separate icons, [vampiric.dev](logo/marks/vampiric-site.svg) and [vampiric.cloud](logo/marks/vampiriccloud-site.svg). The five earlier marks remain available under their original names. See the [logo files](logo/marks/) for the exact identifiers. To use the animated Tidepool mark on the bar and the still Web bat in the launcher, run
 
 ```sh
 vampiric-theme logo bar hemocortex animated
 vampiric-theme logo launcher vampiric-web still
 ```
 
-Choose **Vampiric Cloud → Animated** to see the [bat spread its wings and glide](logo/marks/vampiric-cloud-animated.webp) through the cloud. With **Vamp CLI → Animated**, a terminal prompt flashes before the [little vampire winks, bites and bounces](logo/marks/vampiric-cli-animated.webp).
+Choose **Hemocortex → Animated** to watch the [star spin as a pink drop falls](logo/marks/hemocortex-animated.webp) and lights up the middle layer. Choose **Vampiric Cloud → Animated** to see the [bat spread its wings and glide](logo/marks/vampiric-cloud-animated.webp) through the cloud. With **Vamp CLI → Animated**, a terminal prompt flashes before the [little vampire winks, bites and bounces](logo/marks/vampiric-cli-animated.webp).
 
-The bar plays these four-second loops when Omarchy motion is on and Qt supports animated WebP. The launcher uses animated SVGs for [Cloud](logo/marks/vampiric-cloud-animated.svg) and [Vamp CLI](logo/marks/vampiric-cli-animated.svg). Viewers without animation support show the still logo.
+The bar plays these four-second loops when Omarchy motion is on and Qt supports animated WebP. The two website icons also animate, with [opening brackets](logo/marks/vampiric-site-animated.webp) for vampiric.dev and a [flying bat behind a pointer](logo/marks/vampiriccloud-site-animated.webp) for vampiric.cloud. The launcher uses the matching [animated SVGs](logo/marks/). Viewers without animation support show the still logo.
 
 Choose **Wallpapers** for nine scenes in landscape and portrait, each with **Still**, **Animated** and **Auto** modes. [Preview all nine scenes](motion/README.md).
 
@@ -51,7 +51,7 @@ Choose **Wallpapers** for nine scenes in landscape and portrait, each with **Sti
 | `vampiric-theme observatory` | Choose [The Observatory](backgrounds/5-observatory.png), the Vampiric Tech wallpaper |
 | `vampiric-theme vampiric-tech` | Alias for `vampiric-theme observatory` |
 | `vampiric-theme tidepool` | Hemocortex on a dark field |
-| `vampiric-theme night-shift` | All five current marks together |
+| `vampiric-theme night-shift` | Web, CLI, Tech, Hemocortex and Cloud together |
 | `vampiric-theme stargazer` | The Tech badge above the observatory |
 | `vampiric-theme moonrise loop portrait` | Cloud over Nightfall on a vertical screen |
 | `vampiric-theme twilight still` | Choose a still without an associated video |

@@ -8,7 +8,7 @@ The Archive comes from [Hemocortex](https://hemocortex.com/brand/). A stained-gl
 
 The Observatory comes from [Vampiric Tech](https://vampiric.tech/brand/). Bats pass the telescope as a meteor streaks across the sky and starlight ripples on the lake. With Vampiric active, run `vampiric-theme observatory loop` for the video or `vampiric-theme observatory still` for the image.
 
-Tidepool shows the three-layer Hemocortex drop. Night Shift brings all five marks together. Watch the second mark for the [Vamp CLI wink and bite](../logo/marks/vampiric-cli-animated.webp) and the last for the [Cloud bat in flight](../logo/marks/vampiric-cloud-animated.webp). Stargazer places the Vampiric Tech badge over the observatory. In Moonrise, the same bat flaps and glides inside the Cloud cutout above Nightfall. Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
+In Tidepool, the [Hemocortex star spins](../logo/marks/hemocortex-animated.webp) as the layers separate. A pink drop hits the middle layer, sending out a cyan pulse and a pair of sparks. Night Shift repeats the animation in the fourth mark. Watch the second mark for the [Vamp CLI wink and bite](../logo/marks/vampiric-cli-animated.webp) and the last for the [Cloud bat in flight](../logo/marks/vampiric-cloud-animated.webp). Stargazer places the Vampiric Tech badge over the observatory. In Moonrise, the same bat flaps and glides inside the Cloud cutout above Nightfall. Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 
 | Scene | Desktop | Portrait |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ uv run motion/render.py --output "$out"
 uv run motion/verify.py "$out"
 ```
 
-To check all shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight and Midnight against their source frames, verifies both four-second bar animations and tracks the movement of each wing inside the Cloud cutout. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
+To check all shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight and Midnight against their source frames, checks all five four-second bar animations and tracks the Hemocortex drop, the Cloud wingbeats and the opening brackets of vampiric.dev. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
 
 ## Artwork
 

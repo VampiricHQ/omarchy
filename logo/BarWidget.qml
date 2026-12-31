@@ -19,7 +19,9 @@ BarWidget {
   readonly property string markName: /^[a-z0-9-]+ (still|animated)$/.test(choice)
                                     ? choice.split(" ")[0] : "vampiric-tech"
   readonly property bool animateMark: choice.endsWith(" animated") && Style.duration(100) > 0
-  readonly property bool hasClip: markName === "vampiric-cli" || markName === "vampiric-cloud"
+  readonly property bool hasClip: [
+    "vampiric-cli", "vampiric-cloud", "hemocortex", "vampiric-site", "vampiriccloud-site"
+  ].includes(markName)
   readonly property bool playClip: hasClip && animateMark && visible
 
   WidgetButton {

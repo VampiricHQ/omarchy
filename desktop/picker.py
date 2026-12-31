@@ -15,6 +15,8 @@ MARKS = {
     "vampiric-cli": "Vamp CLI",
     "vampiric-cloud": "Vampiric Cloud",
     "hemocortex": "Hemocortex",
+    "vampiric-site": "vampiric.dev",
+    "vampiriccloud-site": "vampiric.cloud",
     "original-vampiric": "Original Web",
     "original-vampiric-tech": "Original Tech",
     "original-vampiric-cloud": "Original Cloud",
