@@ -1,0 +1,139 @@
+namespace vamp_desktop
+
+// All writable locations are user-local. "source" is either the installed copy
+// or the checkout directory passed by the bootstrap installer.
+priv struct Paths {
+    source: str, home: str, cfg: str, data: str, current: str, state: str,
+    theme: str, launcher: str, desktop: str, bar: str, stock: str
+}
+
+priv fn paths(source: str) -> Paths needs { std.sys.Env } fails { std.sys.IoError } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    if !home.starts_with("/") || !source.starts_with("/") { fail invalid("Expected absolute source and home directories") }
+    let data = std.sys.Env.var("XDG_DATA_HOME") ?? ""
+    if data.is_empty() { data = "$home/.local/share" }
+    let stock = std.sys.Env.var("OMARCHY_PATH") ?? ""
+    if stock.is_empty() { stock = "/usr/share/omarchy" }
+    let base = "$home/.local/state/omarchy"
+    let cfg = "$home/.config/omarchy"
+    Paths {
+        source: source.clone(), home, cfg: cfg.clone(), data: data.clone(),
+        current: "$base/current", state: "$base/vampiric-desktop", theme: "$base/vampiric",
+        launcher: "$cfg/icons/vampiric", desktop: "$data/icons/Vampiric",
+        bar: "$base/vampiric-desktop/bar", stock: "$stock/shell/plugins"
+    }
+}
+
+priv fn invalid(message: str) -> std.sys.IoError { std.sys.io(.Invalid, message) }
+
+priv fn run(argv: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let command = std.sys.command(argv[0])
+    for i in 1..argv.len() { command.args.push(argv[i].clone()) }
+    let answer = try { std.sys.Process.run(command)? } catch {
+        std.sys.Nonzero { output } => fail invalid("${argv[0]} failed: ${output.stderr.trim()}"),
+        _ => ?
+    }
+    answer.stdout.trim()
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.Malformed { .. } => fail invalid("Expected UTF-8 in $path"),
+        _ => ?
+    }
+}
+
+priv fn decode<T: std.Json>(text: str, path: str) -> T fails { std.sys.IoError } {
+    try { std.json.decode<T>(text)? } catch {
+        std.json.Bad { .. } => fail invalid("Invalid JSON in $path")
+    }
+}
+
+priv fn load<T: std.Json>(path: str) -> T needs { std.sys.Fs } fails { std.sys.IoError } {
+    decode<T>(read(path)?, path)?
+}
+
+priv fn kind(path: str) -> Option<std.sys.FileKind> needs { std.sys.Fs } fails { std.sys.IoError } {
+    try { .Some(std.sys.Fs.lstat(path)?.kind) } catch {
+        std.sys.IoError { kind: .NotFound, .. } => .None,
+        _ => ?
+    }
+}
+
+priv fn save(path: str, text: str, before: Option<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if kind(path)? is .Some(.Symlink) { fail invalid("Refusing to replace a symbolic link at $path") }
+    if before is .Some(original) {
+        if text == original { return }
+        if read(path)? != original { fail invalid("File changed during update: $path") }
+    }
+    std.sys.write_text(path, text)?
+}
+
+priv fn parent(path: str) -> str fails { std.sys.IoError } {
+    std.path.parent(path) ?? fail invalid("Missing parent of $path")
+}
+
+priv fn copy(src: str, dst: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let _ = std.sys.Fs.copy_file_with(src, dst, .{})?
+}
+
+priv fn valid_id(s: str, dots: bool) -> bool {
+    if s.is_empty() || s == "." || s == ".." { return false }
+    for c in s.chars() {
+        if (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+            || c == 45 || c == 95 || (dots && c == 46) { continue }
+        return false
+    }
+    true
+}
+
+priv fn entry(args: Vec<str>)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.sys.Stdio }
+    fails { std.sys.IoError } {
+    if args.len() < 2 { fail invalid("Expected desktop directory and command") }
+    let p = paths(args[0])?
+    if args.len() == 2 && args[1] == "preview" {
+        std.sys.Stdio.write_out(preview(load<Glyphs>("${p.source}/glyphs.json")?)?)?
+        return
+    }
+    if args.len() == 3 && args[1] == "states" {
+        motion(load<Glyphs>("${p.source}/glyphs.json")?, args[2])?
+        return
+    }
+    if args.len() == 2 && args[1] == "check" {
+        for root in [p.bar.clone(), p.launcher.clone(), p.desktop.clone()] { check_tree(root)? }
+        return
+    }
+    if args.len() == 3 && args[1] == "menu" {
+        menu(p, args[2])?
+        return
+    }
+    std.sys.Fs.make_dir_all(parent(p.state)?)?
+    if kind(p.state)?.is_none() { std.sys.Fs.create_dir_mode(p.state, 448)? }
+    let fd = std.sys.Fs.open("${p.state}/lock", .ReadWriteCreateNoFollow)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.lock(fd, .Exclusive)?
+    if args.len() == 5 && args[1] == "select" {
+        select(p, args[2], args[3], args[4])?
+        return
+    }
+    if args.len() != 2 { fail invalid("Expected install, uninstall, on, off, select or menu") }
+    match args[1] {
+        "install" => install(p, "")?,
+        "uninstall" => uninstall(p)?,
+        "on" => activate(p)?,
+        "off" => restore(p)?,
+        _ => fail invalid("Unknown desktop command")
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { entry(std.os.args())?; 0 } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("Vampiric desktop: $path (${kind.message()})")
+                1
+            }
+        }
+    }
+}

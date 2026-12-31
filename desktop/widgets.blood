@@ -1,0 +1,297 @@
+namespace vamp_desktop
+
+@derive(std.Json)
+priv struct Widgets {
+    buttons: Map<str, str>, indicators: Map<str, str>, providers: Map<str, str>
+}
+
+priv fn once(src: str, point: str, replacement: str) -> str fails { std.sys.IoError } {
+    if src.split(point).len() != 2 { fail invalid("Widget structure changed at $point") }
+    src.replace(point, replacement)
+}
+
+priv fn image(expr: str, extra: str, prefix: str) -> str {
+    let qml = r#"    iconComponent: Component { Item {} }
+    Image {
+      anchors.centerIn: parent
+      width: 16
+      height: 16
+      mipmap: true
+      scale: parent.pressScale
+      source: Qt.resolvedUrl("@prefix" + (@expr) + ".svg")
+      @extra
+    }
+"#
+    qml.replace("@prefix", prefix).replace("@expr", expr).replace("@extra", extra)
+}
+
+priv fn tray(src: str) -> str fails { std.sys.IoError } {
+    let settings = "{ id: id, pinned: pinned, hidden: hidden }"
+    let text = once(src, settings, "Object.assign({}, root.settings, $settings)")?
+    for (axis, direction) in [("x", "\"right\" : \"left\""), ("y", "\"down\" : \"up\"")] {
+        let point = "          $axis: root.fixedAtStart ? root.revealExtent : 0\n"
+        let arrow = image("root.fixedAtStart !== root.drawerOpen ? $direction", "", "../art/")
+        text = once(text, point, "$point$arrow")?
+    }
+    for owner in ["trayItemRoot", "rowRoot"] {
+        let point = "icon: $owner.modelData.icon"
+        text = once(text, point, "itemData: $owner.modelData\n      $point")?
+    }
+    text = once(text, "readonly property bool symbolic: root.iconIsSymbolic(icon)",
+        r#"required property var itemData
+    readonly property string design: itemData ? Skin.tray(itemData.id,itemData.title,itemData.tooltipTitle) : ""
+    readonly property bool symbolic: !design && root.iconIsSymbolic(icon)
+    Image {
+      z: 3
+      anchors.right: parent.right
+      anchors.top: parent.top
+      width: 10; height: 10
+      visible: !!trayIconRoot.design && !!trayIconRoot.itemData && trayIconRoot.itemData.status === Status.NeedsAttention
+      source: Qt.resolvedUrl("../art/warning.svg")
+    }"#)?
+    once(text, "source: root.trayIconSource(trayIconRoot.icon)",
+        r#"source: trayIconRoot.design ? Qt.resolvedUrl("../art/" + trayIconRoot.design + ".svg") : root.trayIconSource(trayIconRoot.icon)"#)?
+}
+
+priv fn network(src: str) -> str {
+    let text = src.clone()
+    if src.contains("property bool vpnShieldVisible:") {
+        text = "import qs.Commons as Tint\n${src.replace("Color.accent", "Tint.Color.accent")}"
+        for (key, fallback) in [("barForeground", "Tint.Color.foreground"), ("foreground", "Tint.Color.foreground"),
+                                ("urgent", "Tint.Color.urgent"), ("fontFamily", "Style.font.family")] {
+            text = text.replace("root.bar.$key", "(root.bar ? root.bar.$key : $fallback)")
+        }
+    }
+    text.replace("  IpcHandler {\n    target: \"omarchy.network\"", "  ShellIpc {\n    target: \"omarchy.network\"")
+}
+
+priv fn button(config: Widgets, name: str, src: str) -> str fails { std.sys.IoError } {
+    let extra = ""
+    let badge = ""
+    let pulse = name == "bluetooth" || name == "agents"
+    if name == "keyboard-layout" {
+        extra = "anchors.horizontalCenterOffset: parent.vertical ? 0 : parent.labelExtent / 2"
+    } else if name == "network" {
+        if src.contains("property bool vpnShieldVisible:") {
+            extra = "anchors.horizontalCenterOffset: root.vpnShieldVisible ? -2 : 0"
+            badge = r#"    Image {
+      visible: root.vpnShieldVisible
+      anchors.centerIn: parent
+      anchors.horizontalCenterOffset: 7
+      anchors.verticalCenterOffset: 4
+      width: 10; height: 10
+      source: Qt.resolvedUrl("../art/" + (root.expressShield ? "warning" : "vpn") + ".svg")
+    }
+"#
+        } else if src.contains("property bool restricted:") {
+            badge = r#"    Image {
+      visible: root.restricted
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      width: 10; height: 10
+      source: Qt.resolvedUrl("../art/warning.svg")
+    }
+"#
+        }
+    } else if pulse {
+        let flag = if name == "agents" { "root.alarming" } else { "!!root.adapter && root.adapter.discovering" }
+        extra = r#"SequentialAnimation on opacity {
+        running: @flag
+        loops: Animation.Infinite
+        NumberAnimation { to: 0.62; duration: 600; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1; duration: 600; easing.type: Easing.InOutSine }
+        onStopped: vampiricMark.opacity = 1
+      }"#.replace("@flag", flag)
+    }
+    let expr = config.buttons.get(name) ?? fail invalid("No expression for $name")
+    let sprite = image(expr, extra, "../art/")
+    if pulse { sprite = sprite.replace("    Image {", "    Image {\n      id: vampiricMark") }
+    let point = "  BarIconButton {\n    id: button\n"
+    once(src, point, "$point$sprite$badge")?
+}
+
+// A clone retains its own plugin ID, but renders using the stock widget name.
+priv struct WidgetSource { id: str, name: str, manifest: str }
+
+priv fn render(p: Paths, config: Widgets, source: WidgetSource, src: str, dest: str) -> str
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let name = source.name
+    let skin = "import \"../State.js\" as Skin\n"
+    if name == "tray" { return "$skin${tray(src)?}" }
+    if name == "workspaces" {
+        let point = "        text: shown ? root.modeGlyph(root.activeMode)"
+        let symbol = r#"        labelVisible: !shown
+        Image {
+          anchors.centerIn: parent
+          visible: parent.shown
+          width: 16
+          height: 16
+          scale: parent.pressScale
+          source: Qt.resolvedUrl("../art/" +
+            (root.activeMode === "scrolling" ? "scrolling" : root.activeMode === "floating" ? "floating" : "tile") + ".svg")
+        }
+"#
+        return once(src, point, "$symbol$point")?
+    }
+    if name == "indicators" {
+        let bar = parent(parent(source.manifest)?)?
+        std.sys.Fs.make_dir_all("$dest/indicators")?
+        for (key, glyph) in config.indicators.entries() {
+            if !valid_id(key, false) || !valid_id(glyph, false) { fail invalid("Invalid indicator") }
+            let point = "BarIndicator {\n  id: root\n"
+            let icon = image("\"$glyph\"", "", "../../art/")
+            let original = read("$bar/indicators/$key.qml")?
+            std.sys.Fs.write_atomic("$dest/indicators/$key.qml", once(original, point, "$point$icon")?)?
+        }
+        return once(src, "Qt.resolvedUrl(\"../indicators/\"", "Qt.resolvedUrl(\"indicators/\"")?
+    }
+    let text = src.clone()
+    if name == "keyboard-layout" {
+        text = once(text, "  WidgetButton {\n    id: button", "  BarIconButton {\n    id: button")?
+        text = once(text, "    text: root.inputLabel", "    labelText: root.vertical ? \"\" : root.inputLabel")?
+    } else if name == "audio" {
+        text = text.replace("onSinkChanged: resolveVolumeSink()", "onSinkChanged: Qt.callLater(root.resolveVolumeSink)")
+    } else if name == "network" { text = network(text) }
+    text = button(config, name, text)?
+    if name == "agents" {
+        for module in ["elsewhen/Model.js", "tailscale/TailscaleIcon.qml"] {
+            if src.contains("../panels/${module.split("/")[0]}") {
+                let file = "${parent(dest)?}/panels/$module"
+                std.sys.Fs.make_dir_all(parent(file)?)?
+                copy("${p.stock}/panels/$module", file)?
+            }
+        }
+        let point = "  function iconCandidatesForProvider(p, surfaceColor) {\n    if (!p) return []\n"
+        if text.split(point).len() == 2 {
+            let table = std.json.encode(config.providers)
+            let brand = "    var brand = $table[p.providerId]\n"
+            let logo = "    if (typeof brand === \"string\") return [Qt.resolvedUrl(\"../art/app-\" + brand + \".svg\")]\n"
+            text = text.replace(point, "$point$brand$logo")
+        }
+    }
+    if text.contains("Skin.") { "$skin$text" } else { text }
+}
+
+// Omarchy's built-ins share a directory, unlike panels and cloned plugins.
+priv fn widget_file(name: str) -> str {
+    match name {
+        "indicators" => "Indicators", "keyboard-layout" => "KeyboardLayout",
+        "microphone" => "Microphone", "system-update" => "SystemUpdate",
+        "tray" => "Tray", "workspaces" => "Workspaces", _ => ""
+    }
+}
+
+priv fn file_url(path: str) -> str {
+    let uri = "file://"
+    std.enc.push_percent(mut uri, path, .Path)
+    std.json.encode(uri)
+}
+
+// Quickshell expects ordinary files in a plugin tree. Don't follow symlinks
+// in a plugin's data directory or duplicate files from outside it.
+priv fn copy_assets(from: str, target: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(target)?
+    for child in std.sys.Fs.list(from)? {
+        let src = "$from/${child.name}"
+        let dest = "$target/${child.name}"
+        if child.kind == .File { copy(src, dest)? }
+        else if child.kind == .Dir { copy_assets(src, dest)? }
+    }
+}
+
+priv fn build_widget(p: Paths, config: Widgets, cache: str, source: WidgetSource)
+    -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let id = source.id
+    let name = source.name
+    let data = load<std.json.Value>(source.manifest)?
+    if field(data, "id").as_str() != .Some(id.clone()) { fail invalid("Mismatched widget ID") }
+    let widget = field(field(data, "entryPoints"), "barWidget").as_str() ?? ""
+    if !widget.ends_with(".qml") || !valid_id(widget[..widget.len()-4], false) {
+        fail invalid("Nonstandard widget entry point")
+    }
+    let from = parent(source.manifest)?
+    let target = "$cache/$id"
+    std.sys.Fs.make_dir_all(target)?
+    let qml = render(p, config, source, read("$from/$widget")?, target)?
+    // Retain the source plugin's own external commands, in their original directory.
+    for helper in ["displayctl.py", "vpn-bar-state.sh", "windscribe-status.sh", "windscribe-features.sh", "windscribe-connect.sh"] {
+        qml = qml.replace("Qt.resolvedUrl(\"$helper\")", file_url("$from/$helper"))
+    }
+    std.sys.Fs.write_atomic("$target/$widget", qml)?
+    let manifest = object(data)
+    manifest.insert("id", .Str("vampiric.$name"))
+    std.sys.Fs.write_atomic("$target/manifest.json", "${std.json.encode_pretty(manifest)}\n")?
+    let shared = !widget_file(name).is_empty()
+    for child in std.sys.Fs.list(from)? {
+        let file = child.name
+        if file == widget || file == "manifest.json" { continue }
+        if shared && file != "KeyboardLayoutModel.js" && file != "TrayModel.js" { continue }
+        let src = "$from/$file"
+        let dest = "$target/$file"
+        if child.kind == .Dir && (file == "assets" || file == "i18n") {
+            copy_assets(src, dest)?
+        } else if child.kind == .File {
+            if name == "agents" && file == "Main.qml" {
+                let content = read(src)?.replace("Qt.resolvedUrl(\"update\")", file_url("$from/update"))
+                std.sys.Fs.write_atomic(dest, content)?
+            } else if file.ends_with(".qml") || file.ends_with(".js") || file.ends_with(".json") {
+                copy(src, dest)?
+            }
+        }
+    }
+    "$id/$widget"
+}
+
+priv fn add_widget(p: Paths, config: Widgets, target: str, source: WidgetSource,
+                   mut sources: Map<str, str>) needs { std.sys.Fs, std.sys.Stdio } {
+    // Unknown widget layouts must not prevent use of the rest of the theme.
+    try {
+        let src = build_widget(p, config, target, source)?
+        sources.insert(source.id.clone(), src)
+    } catch {
+        std.sys.IoError { path, .. } => {
+            std.sys.Stdio.eprintln("Vampiric kept the original ${source.id} widget ($path)")
+        }
+    }
+}
+
+priv fn widgets(p: Paths, target: str, glyphs: Glyphs)
+    needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    bar_art("$target/art", glyphs)?
+    copy("${p.source}/State.js", "$target/State.js")?
+    let config = load<Widgets>("${p.source}/widgets.json")?
+    let sources = Map.new<str, str>()
+    for name in ["agents", "audio", "bluetooth", "camera", "elsewhen", "indicators", "keyboard-layout",
+                 "microphone", "monitor", "mv7plus", "network", "power", "system-update", "tray", "weather", "workspaces"] {
+        let stem = widget_file(name)
+        let path = if !stem.is_empty() { "${p.stock}/bar/widgets/$stem.manifest.json" }
+            else if name == "agents" { "${p.stock}/agents/manifest.json" }
+            else { "${p.stock}/panels/$name/manifest.json" }
+        if std.sys.Fs.exists(path)? {
+            let source = WidgetSource { id: "omarchy.$name", name: name.clone(), manifest: path }
+            add_widget(p, config, target, source, mut sources)
+        }
+    }
+
+    // Only standalone clones are safe to redirect. Service plugins rely on
+    // their own entry point and must remain registered with the shell.
+    let plugins = "${p.cfg}/plugins"
+    if std.sys.Fs.exists(plugins)? {
+        let clones: Vec<str> = ["omarchy.workspaces", "omarchy.agents", "omarchy.network", "omarchy.monitor"]
+        let standalone: Vec<str> = ["bar-widget"]
+        for child in std.sys.Fs.list(plugins)? {
+            let id = child.name
+            if !valid_id(id, true) || !id.contains(".") || id.starts_with(".") || id.ends_with(".")
+                || id.starts_with("omarchy.") || id.starts_with("maplepreneur.") || id.starts_with("vampiric.") { continue }
+            let path = "$plugins/$id/manifest.json"
+            let data = load<std.json.Value>(path) ?? .Null
+            let src = field(field(data, "omarchy"), "clonedFrom").as_str() ?? ""
+            if field(data, "id").as_str() != .Some(id.clone()) || field(data, "kinds") != as_json(standalone)? { continue }
+            if clones.contains(src) {
+                let source = WidgetSource { id: id.clone(), name: src[8..].clone(), manifest: path }
+                add_widget(p, config, target, source, mut sources)
+            }
+        }
+    }
+    std.sys.Fs.write_atomic("$target/sources.json", "${std.json.encode_pretty(sources)}\n")?
+}

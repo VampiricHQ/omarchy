@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -67,6 +68,13 @@ def check_pack(pack):
 
 
 def check_session(home):
+    # Compile with the normal toolchain before switching to the disposable HOME.
+    kit = home / "kit"
+    kit.mkdir()
+    binary = kit / "vampiric-cursor"
+    subprocess.run(["blood", "build", "--offline", "-o", str(binary)], cwd=HERE, check=True)
+    for name in ("install", "manage", "env.sh", "shapes.txt", "art.txt"):
+        shutil.copy2(HERE / name, kit / name)
     services = home / "bin"
     services.mkdir()
     for name in ("systemctl", "hyprctl", "gsettings"):
@@ -79,7 +87,7 @@ def check_session(home):
     }
 
     def run(*args, ok=True):
-        proc = subprocess.run(args, check=False, cwd=HERE, env=env, capture_output=True, text=True)
+        proc = subprocess.run(args, check=False, cwd=kit, env=env, capture_output=True, text=True)
         assert (proc.returncode == 0) == ok, proc
 
     (home / "gtk").write_text("'Old GTK'")
@@ -91,6 +99,8 @@ def check_session(home):
     current.write_text("vampiric")
     pack = home / ".local/share/icons" / PACK
     default = home / ".icons/default"
+    run("./vampiric-cursor", "check")
+    assert not (home / ".icons").exists() and not (home / ".local/share/icons").exists()
     run("./install")
     check_pack(pack)
     run("./install")
@@ -100,6 +110,14 @@ def check_session(home):
     assert (home / "live").read_text() == PACK
     assert default.readlink() == pack / "fallback"
     assert "UNRELATED" not in (state / "vampiric-cursor/previous.json").read_text()
+    previous = state / "vampiric-cursor/previous.json"
+    old_snapshot = {
+        "gtk": "'Old GTK'",
+        "session": {"HYPRCURSOR_THEME": "Old Hyprcursor", "XCURSOR_THEME": None},
+        "legacy": True,
+    }
+    assert json.loads(previous.read_text()) == old_snapshot
+    previous.write_text(json.dumps(old_snapshot) + "\n")
     run(
         "sh",
         "-eu",
@@ -121,6 +139,7 @@ def check_session(home):
     assert (home / "gtk").read_text() == "'Manual selection'"
     assert default.readlink() == Path("user-owned")
     (pack / "index.theme").write_text("edited")
+    run("./vampiric-cursor", "check", ok=False)
     run("./install", ok=False)
     assert (pack / "index.theme").read_text() == "edited"
 

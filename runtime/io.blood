@@ -1,0 +1,91 @@
+namespace nocturne
+
+priv fn invalid(message: str) -> std.sys.IoError {
+    std.sys.io(.Invalid, message)
+}
+
+priv fn say(message: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$message\n")?
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read_text(path) catch {
+        std.Malformed { .. } => fail invalid("Expected UTF-8 in $path"),
+        _ => ?
+    }
+}
+
+priv fn parent(path: str) -> str {
+    let folder = std.path.parent(path) ?? ""
+    if folder.is_empty() { "." } else { folder }
+}
+
+priv fn setting(name: str, fallback: str) -> str needs { std.sys.Env } {
+    let value = std.sys.Env.var(name) ?? ""
+    if value.is_empty() { fallback.clone() } else { value }
+}
+
+priv fn capture(program: str, args: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    let result = std.sys.Process.run_status(cmd)?
+    if result.status != .Code(0) {
+        fail invalid("$program failed. ${result.stderr.trim()} ${result.stdout.trim()}")
+    }
+    result.stdout.trim()
+}
+
+priv fn run(program: str, args: Vec<str>, cwd: str = "") needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    cmd.cwd = cwd.clone()
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    if std.sys.Process.run_status(cmd)?.status != .Code(0) {
+        fail invalid("$program failed")
+    }
+}
+
+priv fn collect(root: str, mut files: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list(root)? {
+        if entry.name.starts_with(".") || entry.name == "__pycache__" { continue }
+        let path = "$root/${entry.name}"
+        if entry.kind == .Dir {
+            collect(path, mut files)?
+        } else if entry.kind == .File || entry.kind == .Symlink {
+            files.push(path)
+        }
+    }
+}
+
+priv fn digest(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    match std.sys.Fs.stat(path)?.kind {
+        .Symlink => "link:${std.sys.Fs.read_link(path)?}",
+        .File => std.enc.hex_str(std.crypto.sha256(std.sys.Fs.read(path)?)),
+        _ => fail invalid("Expected a file at $path"),
+    }
+}
+
+priv fn inventory(path: str) -> Map<str, str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return Map.new<str, str>() }
+    if std.sys.Fs.stat(path)?.kind != .File { fail invalid("Invalid inventory $path") }
+    let raw = read(path)?
+    std.json.decode<Map<str, str>>(raw) catch {
+        _ => fail invalid("Cannot read inventory $path")
+    }
+}
+
+priv fn record(path: str, known: Map<str, str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(path, "${std.json.encode_pretty(known)}\n")?
+}
+
+priv fn check(path: str, known: Map<str, str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? && known.lookup(path) != .Some(digest(path)?) {
+        fail invalid("Keeping existing or edited file $path")
+    }
+}
+
+priv fn copy(source: str, target: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(parent(target))?
+    let _ = std.sys.Fs.copy_file(source, target)?
+}

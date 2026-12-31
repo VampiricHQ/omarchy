@@ -1,0 +1,82 @@
+namespace vamp_cursor
+
+test "install stages complete standalone packs and refuses modified files" {
+    provide { std.sys.Host, Zlib } {
+        let temp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close(move temp)?
+        let home = temp.path()
+        let target = "$home/.local/share/icons/$THEME"
+        let legacy = "$home/.icons/$THEME"
+        install(home, true, .Check)?
+        assert std.sys.Fs.list(home)?.is_empty()
+        install(home, true, .Install)?
+        install(home, true, .Install)?
+        assert points_to(legacy, target)?
+        assert std.sys.Fs.list("$target/cursors")?.len() == 190
+        assert std.sys.Fs.list("$target/hyprcursors")?.len() == 36
+        assert std.sys.Fs.read_link("$target/cursors/arrow")? == "left_ptr"
+        std.sys.write_text("$target/index.theme", "my selection")?
+        let refused = try {
+            install(home, true, .Install)?
+            false
+        } catch {
+            std.sys.IoError { kind: .Exists, .. } => true,
+            _ => ?,
+        }
+        assert refused
+        assert std.sys.Fs.read_text("$target/index.theme")? == "my selection"
+    }
+}
+
+test "incompatible local Noir data leaves no partial installation" {
+    provide { std.sys.Host, Zlib } {
+        let temp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close(move temp)?
+        let home = temp.path()
+        let icons = "$home/.local/share/icons"
+        std.sys.Fs.make_dir_all("$icons/Maplepreneur-Noir/cursors")?
+        for shape in ["left_ptr", "X_cursor"] {
+            std.sys.write_text("$icons/Maplepreneur-Noir/cursors/$shape", "Xcur")?
+        }
+        let refused = try {
+            install(home, false, .Install)?
+            false
+        } catch {
+            std.sys.IoError { kind: .Invalid, path } => path.contains("--standalone"),
+            _ => ?,
+        }
+        assert refused
+        assert std.sys.Fs.list(icons)?.len() == 1
+        assert !std.sys.Fs.exists("$home/.icons/$THEME")?
+    }
+}
+
+test "check preserves user links and rejects non-directory parents" {
+    provide { std.sys.Host, Zlib } {
+        let temp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close(move temp)?
+        let home = temp.path()
+        std.sys.write_text("$home/.icons", "custom")?
+        for invalid_parent in [true, false] {
+            if !invalid_parent {
+                std.sys.Fs.remove("$home/.icons")?
+                std.sys.Fs.make_dir_all("$home/.icons")?
+                std.sys.Fs.symlink("my-pack", "$home/.icons/$THEME")?
+            }
+            let refused = try {
+                install(home, true, .Check)?
+                false
+            } catch {
+                std.sys.IoError { kind: .Exists, .. } => true,
+                _ => ?,
+            }
+            assert refused
+            assert !std.sys.Fs.exists("$home/.local")?
+            if invalid_parent {
+                assert std.sys.Fs.read_text("$home/.icons")? == "custom"
+            } else {
+                assert points_to("$home/.icons/$THEME", "my-pack")?
+            }
+        }
+    }
+}

@@ -15,7 +15,7 @@ The loop demonstrates example state changes. Live icons follow the machine. Blue
 
 ## Installation and recovery
 
-Use the repository installer for the full theme. Its hooks call [manage](manage) to pair the icons with the theme. Installation prepares three user directories.
+Use the repository installer for the full theme. Its hooks call [manage](manage), which runs the [Blood desktop program](main.blood) compiled at installation. The installed commands work without a compiler. Installation prepares three user directories.
 
 | Directory | Contents |
 | --- | --- |
@@ -29,17 +29,17 @@ To recover the prior bar sources and icon choices while keeping the palette, run
 
 ## Verification and artwork
 
-Run from the repository root on Omarchy 4.6.1. The test uses a temporary home and simulated preferences. With Node installed it also exercises the actual [state selectors](State.js) against 1,110 inputs.
+From the repository root, run the [lifecycle test](desktop_tests.blood) with Blood 0.0.28, the Omarchy 4.6.1 widgets and `xmllint` (libxml2). It builds the program offline and exercises install, selection, menu changes and recovery in a temporary home with simulated preferences. If Node is available it also checks the [state selectors](State.js) against 1,110 inputs.
 
 ```bash
-python3 desktop/test.py
+(cd desktop && blood test --offline)
 ```
 
-The [SVG source](art.py) uses a 24-unit drawing grid. Generate the preview with librsvg. The motion key also uses ImageMagick.
+The [SVG paths](glyphs.json) use a 24-unit drawing grid. Edit them to change both the installed artwork and the [guide illustrations](preview.blood). Regenerate the still with librsvg and the four-second loop with librsvg and ImageMagick.
 
 ```bash
-python3 -B desktop/art.py | rsvg-convert -o desktop/preview.png
-python3 -B desktop/motion.py
+desktop/manage preview | rsvg-convert -o desktop/preview.png
+desktop/manage states "$PWD/desktop/states.gif"
 ```
 
 ## Credits

@@ -1,0 +1,10 @@
+Package {
+    name: "cursor_preview"
+    version: "1.0.0"
+    toolchain: "0.0.28"
+    entry: "cursor_preview.main"
+    ffi: Ffi {
+        symbols: ["cairo_*"]
+        linux: Link { libs: ["cairo"] }
+    }
+}

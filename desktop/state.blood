@@ -1,0 +1,188 @@
+namespace vamp_desktop
+
+// This document intentionally accepts the same fields as the older installer.
+// Capturing the original GTK value (including the unset state) makes off idempotent.
+@derive(std.Json)
+priv struct Prior {
+    launcher: str, implicit: bool, gtk: Option<str>, qt: Option<str>, sources: Map<str, str>
+}
+
+priv fn field(v: std.json.Value, k: str) -> std.json.Value { v.get(k) ?? .Null }
+
+priv fn object(v: std.json.Value) -> Map<str, std.json.Value> {
+    let r = Map.new<str, std.json.Value>()
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() { r.insert(keys.get(i).clone(), values.get(i).clone()) }
+    }
+    r
+}
+
+priv fn as_json<T: std.Json>(input: T) -> std.json.Value fails { std.sys.IoError } {
+    decode<std.json.Value>(std.json.encode(input), "internal document")?
+}
+
+priv fn bar_item(item: std.json.Value, sources: Map<str, str>, active: bool) -> std.json.Value
+    fails { std.sys.IoError } {
+    let id = item.as_str() ?? field(item, "id").as_str() ?? ""
+    let .Some(source) = sources.lookup(id) else { return item.clone() }
+    let row = object(item)
+    if active {
+        for custom in ["type", "source", "exec", "vampiricString"] {
+            if row.contains(custom) { return item.clone() }
+        }
+        if item.is_str() {
+            row.insert("id", .Str(id))
+            row.insert("vampiricString", .Bool(true))
+        }
+        row.insert("source", .Str(source))
+    } else {
+        if field(item, "source").as_str() != .Some(source) { return item.clone() }
+        let _ = row.shift_remove("source")
+        let was_string = row.shift_remove("vampiricString")
+        if was_string == .Some(.Bool(true)) && row.len() == 1 { return .Str(id) }
+    }
+    as_json(row)?
+}
+
+priv fn set_bar(p: Paths, sources: Map<str, str>, active: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "${p.cfg}/shell.json"
+    if !std.sys.Fs.exists(path)? { return }
+    let raw = read(path)?
+    let shell = decode<std.json.Value>(raw, path)?
+    let bar = field(shell, "bar")
+    let layout = field(bar, "layout")
+    if !layout.is_object() { return }
+    let sections = object(layout)
+    for (name, group) in object(layout).entries() {
+        if !group.is_array() { continue }
+        let items = Vec.new<std.json.Value>()
+        for i in 0..group.len() { items.push(bar_item(group.at(i) ?? .Null, sources, active)?) }
+        sections.insert(name.clone(), as_json(items)?)
+    }
+    if as_json(sections)? == layout { return }
+    let next_bar = object(bar)
+    next_bar.insert("layout", as_json(sections)?)
+    let next = object(shell)
+    next.insert("bar", as_json(next_bar)?)
+    save(path, "${std.json.encode_pretty(next)}\n", .Some(raw))?
+}
+
+priv fn qt_current(p: Paths) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "${p.home}/.config/qtengine/config.json"
+    if kind(path)? != .Some(.File) { return .None }
+    let cfg = load<std.json.Value>(path)?
+    field(field(cfg, "theme"), "iconTheme").as_str()
+}
+
+// Touch just the iconTheme string. Check parsed semantics before writing so
+// formatting and unrelated fields survive a round-trip byte for byte.
+priv fn set_qt(p: Paths, previous: str, target: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if target.is_empty() || previous == target || qt_current(p)? != .Some(previous.clone()) { return }
+    let path = "${p.home}/.config/qtengine/config.json"
+    let raw = read(path)?
+    let key = "\"iconTheme\""
+    let parts = raw.split(key)
+    if parts.len() != 2 { return }
+    let at = parts[0].len() + key.len()
+    let old = std.json.encode(previous)
+    let .Ok(index) = try raw.find_from(old, at) else { return }
+    if raw[at..index].trim() != ":" { return }
+    let next = "${raw[..index]}${std.json.encode(target)}${raw[index + old.len()..]}"
+    let doc = decode<std.json.Value>(raw, path)?
+    let theme = object(field(doc, "theme"))
+    theme.insert("iconTheme", .Str(target.clone()))
+    let expected = object(doc)
+    expected.insert("theme", as_json(theme)?)
+    if decode<std.json.Value>(next, path)? == as_json(expected)? { save(path, next, .Some(raw))? }
+}
+
+priv fn toolbox(p: Paths, active: bool) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let root = "${p.home}/.icons"
+    let dir = "$root/vampiric-omarchy"
+    let folder = "$dir/apps"
+    for path in [root, dir, folder.clone()] { if kind(path)? == .Some(.Symlink) { return } }
+    let scan = if active { p.launcher.clone() } else { folder.clone() }
+    if kind(scan)? != .Some(.Dir) { return }
+    let changed = false
+    for child in std.sys.Fs.list(scan)? {
+        if !child.name.starts_with("jetbrains-rubymine") || !child.name.ends_with(".svg") { continue }
+        let link = "$folder/${child.name}"
+        let dest = "${p.launcher}/${child.name}"
+        if active && kind(link)?.is_none() {
+            std.sys.Fs.make_dir_all(folder)?
+            std.sys.Fs.symlink(dest, link)?
+            changed = true
+        } else if !active && child.kind == .Symlink && std.sys.Fs.read_link(link)? == dest {
+            std.sys.Fs.remove(link)?
+            changed = true
+        }
+    }
+    if changed {
+        let fd = std.sys.Fs.open("${p.current}/.icons.lock", .ReadWriteCreateNoFollow)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.lock(fd, .Exclusive)?
+        let rev = std.sys.Clock.wall().ns / 1000
+        save("${p.current}/icons.revision", "$rev\t$rev\n", .None)?
+    }
+}
+
+priv fn current() -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    run(["omarchy", "icons", "current", "--id"])?
+}
+
+priv const SCHEMA: str = "org.gnome.desktop.interface"
+
+priv fn restore(p: Paths) needs { std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    let path = "${p.state}/prior.json"
+    if !std.sys.Fs.exists(path)? { return }
+    let prior = load<Prior>(path)?
+    set_bar(p, prior.sources, false)?
+    toolbox(p, false)?
+    if current()? == "vampiric" {
+        let _ = run(["omarchy", "icons", "set", prior.launcher.clone()])?
+        let icons = "${p.current}/icons.name"
+        if prior.implicit && read(icons)?.trim() == "papercraft" { std.sys.Fs.remove(icons)? }
+    }
+    if prior.gtk is .Some(gtk) {
+        if run(["gsettings", "get", SCHEMA, "icon-theme"])? == "'Vampiric'" {
+            if gtk.is_empty() { let _ = run(["gsettings", "reset", SCHEMA, "icon-theme"])? }
+            else { let _ = run(["gsettings", "set", SCHEMA, "icon-theme", gtk.clone()])? }
+        }
+    }
+    if prior.qt is .Some(qt) { set_qt(p, "Vampiric", qt)? }
+    std.sys.Fs.remove(path)?
+}
+
+priv fn activate(p: Paths)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process }
+    fails { std.sys.IoError } {
+    for target in [p.launcher.clone(), p.desktop.clone(), p.bar.clone()] {
+        if kind("$target/.vampiric-files.json")? != .Some(.File) { fail invalid("Run desktop/manage install first") }
+    }
+    let path = "${p.state}/prior.json"
+    if !std.sys.Fs.exists(path)? {
+        let sources = Map.new<str, str>()
+        for (id, file) in load<Map<str, str>>("${p.bar}/sources.json")?.entries() {
+            sources.insert(id.clone(), "${p.bar}/$file")
+        }
+        let gtk: Option<str> = .None
+        if std.sys.which("dconf", .AllowScripts).is_some() && std.sys.which("gsettings", .AllowScripts).is_some() {
+            gtk = .Some(run(["dconf", "read", "/org/gnome/desktop/interface/icon-theme"])?)
+        }
+        let prior = Prior {
+            launcher: current()?, implicit: !std.sys.Fs.exists("${p.current}/icons.name")?,
+            qt: qt_current(p)?, gtk, sources
+        }
+        save(path, "${std.json.encode_pretty(prior)}\n", .None)?
+    }
+    let prior = load<Prior>(path)?
+    try {
+        if current()? != "vampiric" { let _ = run(["omarchy", "icons", "set", "vampiric"])? }
+        if prior.gtk.is_some() { let _ = run(["gsettings", "set", SCHEMA, "icon-theme", "Vampiric"])? }
+        if prior.qt is .Some(qt) { set_qt(p, qt, "Vampiric")? }
+        toolbox(p, true)?
+        set_bar(p, prior.sources, true)?
+    } catch {
+        err => { restore(p)?; fail err }
+    }
+}

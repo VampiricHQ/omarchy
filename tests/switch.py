@@ -5,6 +5,7 @@ Only the Omarchy shell, desktop preferences and T3 CLI are simulated. Run as a
 normal user. All settings, hook paths and state live inside a disposable home.
 """
 
+import hashlib
 import json
 import os
 import subprocess
@@ -14,7 +15,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 HELPERS = ["obsidian", "grok", "grok-bot", "browser", "splash", "herdr-machines"]
 
-MOCK = r"""#!/usr/bin/env python3
+MOCK = r"""#!/usr/bin/python3
 import json, os, shutil, subprocess, sys
 from pathlib import Path
 
@@ -116,6 +117,10 @@ prefs.write_text(json.dumps(data))
 
 
 def exercise(home):
+    # Compile once. The installed commands see no Python or Blood on PATH.
+    binaries = home / "build"
+    binaries.mkdir()
+    subprocess.run([REPO / "bin/build", binaries], check=True)
     tools = home / "mock-bin"
     cfg = home / ".config/omarchy"
     state = home / ".local/state/omarchy"
@@ -130,7 +135,7 @@ def exercise(home):
     # Whitelist tools so missing mocks cannot reach a real desktop service.
     for utility in (
         "bash",
-        "python3",
+        "env",
         "sed",
         "cat",
         "flock",
@@ -174,6 +179,8 @@ def exercise(home):
     }
 
     def run(*command, success=True):
+        if command == (REPO / "install",):
+            command = (binaries / "vampiric-theme", "--install", REPO)
         result = subprocess.run(
             command, check=False, env=env, cwd=home, text=True, capture_output=True, timeout=45
         )
@@ -246,7 +253,23 @@ def exercise(home):
         custom.unlink()
         directory.rmdir()
     run(install)
+    assert not list(runtime.rglob("*.py"))
+    assert switch.read_bytes()[:4] == b"\x7fELF"
+    assert len(run(switch, "scenes").splitlines()) == 15
+    # Upgrade a prior installation with both original and edited scripts.
+    ledger = state / "vampiric/installed.json"
+    inventory = json.loads(ledger.read_text())
+    obsolete = runtime / "bin/grok_bot.py"
+    customized = runtime / "desktop/art.py"
+    for script in (obsolete, customized):
+        script.write_bytes(b"old script")
+        inventory[str(script)] = hashlib.sha256(script.read_bytes()).hexdigest()
+    ledger.write_text(json.dumps(inventory))
+    customized.write_bytes(b"my edits")
     run(install)
+    assert not obsolete.exists() and customized.read_bytes() == b"my edits"
+    assert str(customized) not in json.loads(ledger.read_text())
+    customized.unlink()
     assert bar() == layout and settings() == before
     bot = (switch, "grok-bot")
     pack = cfg / "themes/vampiric/grok-bot"
@@ -258,6 +281,8 @@ def exercise(home):
     export = home / "Recovered artwork"
     run(*bot, "restore", export)
     assert (export / "dot.png").read_bytes() == (pack / "dot.png").read_bytes()
+    run(*bot, "restore", "Another copy", "--from", export.name)
+    assert (home / "Another copy/SHA256SUMS").read_bytes() == (pack / "SHA256SUMS").read_bytes()
     run(*bot, "restore", export, success=False)
     (export / "dot.png").write_bytes(b"edited")
     run(*bot, "restore", "--from", export, success=False)

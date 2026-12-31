@@ -1,0 +1,118 @@
+namespace vamp_cursor
+
+priv const SCHEMA: str = "org.gnome.desktop.interface"
+priv const VARS: [str; 2] = ["HYPRCURSOR_THEME", "XCURSOR_THEME"]
+
+@derive(std.Json)
+priv struct Preferences {
+    gtk: Option<str>,
+    session: Option<Map<str, Option<str>>>,
+    legacy: bool,
+}
+
+priv fn execute(program: str, args: [str]) -> str needs { std.sys.Process }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command(program)
+    for arg in args { std.sys.arg(mut cmd, arg) }
+    std.sys.Process.run(cmd)?.stdout.trim()
+}
+
+// A user service manager or gsettings may be absent in a minimal session.
+priv fn read(program: str, args: [str]) -> Option<str> needs { std.sys.Process } {
+    try {
+        .Some(execute(program, args)?)
+    } catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => .None,
+    }
+}
+
+priv fn settings(legacy: str) -> Preferences needs { std.sys.Process, std.sys.Fs }
+    fails { std.sys.IoError, std.json.Bad } {
+    let gtk = read("gsettings", ["get", SCHEMA, "cursor-theme"])
+    let runtime = read("systemctl", ["--user", "show-environment", "--output=json"])
+    let session: Option<Map<str, Option<str>>> = .None
+    if runtime is .Some(env) && !env.is_empty() {
+        let cursor = std.json.Cursor.new(env)
+        let saved = Map.new<str, Option<str>>()
+        for key in VARS { saved.insert(key.clone(), cursor.opt_str(key)?) }
+        session = .Some(move saved)
+    }
+    .{ gtk: move gtk, session: move session, legacy: !std.sys.Fs.exists(legacy)? }
+}
+
+// Preserve the GVariant spelling in the backup. Only hyprctl uses the raw name.
+priv fn raw(value: str) -> str {
+    if value.len() >= 2 && ((value.starts_with("'") && value.ends_with("'")) ||
+       (value.starts_with("\"") && value.ends_with("\""))) {
+        return value[1..value.len()-1].clone().replace("\\'", "'").replace("\\\"", "\"").replace("\\\\", "\\")
+    }
+    value.clone()
+}
+
+fn switch(home: str, active: bool)
+    needs { std.sys.Process, std.sys.Fs, std.sys.Env }
+    fails { std.sys.IoError, std.sys.Nonzero, std.Malformed, std.json.Bad } {
+    let icons = "$home/.local/share/icons/$THEME"
+    let state = "$home/.local/state/omarchy/vampiric-cursor"
+    let snapshot = "$state/previous.json"
+    let legacy = "$home/.icons/default"
+    let fallback = "$icons/fallback"
+    std.sys.Fs.make_dir_all("$home/.local/state/omarchy")?
+    if !std.sys.Fs.exists(state)? { std.sys.Fs.create_dir_mode(state, 0o700)? }
+    let lock = std.sys.Fs.open("$state/lock", .ReadWriteCreateNoFollow)?
+    defer std.sys.Fs.close_quiet(move lock)
+    std.sys.Fs.lock(lock, .Exclusive)?
+    if !active && !std.sys.Fs.exists(snapshot)? { return }
+    if active {
+        for path in ["cursors/left_ptr", "hyprcursors/left_ptr.hlc", "fallback/index.theme"] {
+            if !std.sys.Fs.exists("$icons/$path")? || std.sys.Fs.stat("$icons/$path")?.kind != .File {
+                fail std.sys.io(.NotFound, "Install the Vampiric cursor pack first")
+            }
+        }
+    }
+    let now = settings(legacy)?
+    if !std.sys.Fs.exists(snapshot)? {
+        std.sys.write_text(snapshot, "${std.json.encode(now)}\n")?
+    }
+    let prior = std.json.decode<Preferences>(std.sys.Fs.read_text(snapshot)?)?
+    if prior.legacy {
+        if active && now.legacy {
+            std.sys.Fs.make_dir_all("$home/.icons")?
+            std.sys.Fs.symlink(fallback, legacy)?
+        } else if !active && points_to(legacy, fallback)? {
+            std.sys.Fs.remove(legacy)?
+        }
+    }
+    let managed = now.gtk is .Some(value) && raw(value) == THEME
+    let live = "default"
+    if now.gtk is .Some(gtk) {
+        live = raw(gtk)
+        if prior.gtk is .Some(saved) && (active || managed) {
+            let choice = if active { "'$THEME'" } else { saved.clone() }
+            let _ = execute("gsettings", ["set", SCHEMA, "cursor-theme", choice.clone()])?
+            live = raw(choice)
+        }
+    }
+    if now.session is .Some(current) && prior.session is .Some(saved) {
+        for key in VARS {
+            let value = current.lookup(key) ?? .None
+            if active || value == .Some(THEME) {
+                value = if active { .Some(THEME) } else { saved.lookup(key) ?? .None }
+                if value is .Some(text) {
+                    let _ = execute("systemctl", ["--user", "set-environment", "$key=$text"])?
+                } else {
+                    let _ = execute("systemctl", ["--user", "unset-environment", key.clone()])?
+                }
+            }
+            if key == "HYPRCURSOR_THEME" && (managed || now.gtk.is_none()) && value is .Some(theme) && !theme.is_empty() {
+                live = theme.clone()
+            }
+        }
+    }
+    if std.sys.Env.var_non_empty("HYPRLAND_INSTANCE_SIGNATURE").is_some() &&
+       std.sys.which("hyprctl", .BinaryOnly).is_some() {
+        let size = read("gsettings", ["get", SCHEMA, "cursor-size"]) ?? std.sys.Env.var("HYPRCURSOR_SIZE") ?? "24"
+        let _ = execute("hyprctl", ["setcursor", if active { THEME } else { live }, size])?
+    }
+    if !active { std.sys.Fs.remove(snapshot)? }
+}

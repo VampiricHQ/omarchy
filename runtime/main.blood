@@ -1,0 +1,123 @@
+namespace nocturne
+
+priv const HELP: str = "vampiric-theme [toggle|vampiric|maplepreneur|back|picker|status]\n  SCENE [auto|still|loop] [landscape|portrait]\n  logo {bar|launcher} NAME {still|animated}\n  grok-bot [list|path|verify|restore|prompt]\n  scenes   List available wallpapers"
+
+priv fn scenes() -> Vec<str> {
+    ["twilight", "midnight", "nightfall", "archive", "observatory",
+     "tidepool", "night-shift", "stargazer", "moonrise", "vault",
+     "cathedral", "flight", "terminal", "skyfall", "sanctum"]
+}
+
+priv fn wallpaper(root: str, current: str, args: Vec<str>) -> str fails { std.sys.IoError } {
+    let action = args.get(0) ?? ""
+    let scene = match action {
+        "hemocortex" => "archive",
+        "vampiric-tech" => "observatory",
+        "keep" | "skim" => "tidepool",
+        _ => action.clone()
+    }
+    let names = scenes()
+    let aspect = match args.get(2) ?? "landscape" {
+        "landscape" => "",
+        "portrait" => "portraits/",
+        _ => fail invalid("Expected landscape or portrait")
+    }
+    if args.len() > 3 { fail invalid(HELP) }
+    for i in 0..names.len() {
+        if names[i] != scene { continue }
+        let stem = "${i + 1}-$scene"
+        return match args.get(1) ?? "auto" {
+            "auto" => "$current/theme/backgrounds/$aspect$stem.png",
+            "still" => "$root/stills/$aspect$stem.png",
+            "loop" | "animated" => "$current/theme/backgrounds/${aspect}loops/$stem.mp4",
+            _ => fail invalid("Expected auto, still or loop")
+        }
+    }
+    fail invalid(HELP)
+}
+
+priv fn status(state: str, current: str, theme: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let background = std.sys.Fs.read_link("$current/background") ?? ""
+    let scene = std.path.file_name(background) ?? ""
+    let icons = capture("omarchy", ["icons", "current", "--id"])?
+    let cursor = capture("gsettings", ["get", "org.gnome.desktop.interface", "cursor-theme"])?
+    let bar = read("$state/bar-logo")?.trim()
+    let launcher = read("$state/launcher-logo")?.trim()
+    say("Desktop  $theme\nScene    $scene\nIcons    $icons\nTop bar  $bar\nLauncher $launcher\nGrok Bot vampiric-theme grok-bot\nCursor   $cursor")?
+    if std.sys.which("t3", .AllowScripts).is_some() {
+        let show = capture("t3", ["theme", "show"]) ?? ""
+        if !show.is_empty() { say(show.lines()[0])? }
+    }
+}
+
+priv fn switch_theme(p: Setup, theme: str, action: str)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let state = p.state
+    let current = "${parent(state)}/current"
+    let back = action == "back" || (action == "toggle" && theme == "vampiric")
+    if back && theme != "vampiric" { return }
+    let destination = if back { (read("$state/return-theme") ?? "maplepreneur").trim() }
+        else if action == "toggle" { "vampiric" } else { action.clone() }
+    if !safe_name(destination) || std.text.ascii_lower_str(destination) != destination {
+        fail invalid("Invalid return theme")
+    }
+    if theme == destination { return }
+    if destination == "vampiric" { std.sys.write_text("$state/return-theme", "$theme\n")? }
+    // Local-only helper overrides belong to this process tree alone.
+    let path = setting("PATH", "/usr/bin")
+    run("env", ["PATH=${p.runtime}/bin/local-only:$path", "OMARCHY_THEME_WAIT=1", "omarchy", "theme", "set", destination.clone()])?
+    if read("$current/theme.name")?.trim() != destination || std.sys.Fs.exists("$state/active")? != (destination == "vampiric") {
+        fail invalid("A desktop hook failed. Check $state/transition.log")
+    }
+    say("Switched to $destination")?
+}
+
+priv fn dispatch(args: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let home = setting("HOME", "")
+    if !home.starts_with("/") || home == "/" { fail invalid("Expected a desktop user home") }
+    let p = setup(home)
+    let root = p.runtime
+    let state = p.state
+    let current = "${parent(state)}/current"
+    let action = args.get(0) ?? "toggle"
+    match action {
+        "-h" | "--help" | "help" => return say(HELP)?,
+        "scenes" => return say(std.text.join(scenes(), "\n"))?,
+        "grok-bot" => return bot(home, root, args.slice(1, args.len()))?,
+        "--install" if args.len() == 2 => return install(p, args[1], parent(std.sys.Process.self_path()?))?,
+        "--uninstall" if args.len() == 1 => return uninstall(p, "$root/desktop/vampiric-desktop", "$root/desktop")?,
+        "--uninstall" if args.len() == 2 => return uninstall(p, "${parent(std.sys.Process.self_path()?)}/vampiric-desktop", "${args[1]}/desktop")?,
+        "--pack" if args.len() >= 2 => return bot(home, args[1], args.slice(2, args.len()))?,
+        "--hook" if args.len() == 3 && (args[1] == "on" || args[1] == "off") => return transition(p, args[1], args[2])?,
+        _ => ()
+    }
+    std.sys.Fs.make_dir_all(state)?
+    let lock = std.sys.Fs.lock_path_within("$state/switch.lock", std.time.seconds(45))?
+    defer lock.release()
+    let theme = read("$current/theme.name")?.trim()
+    match action {
+        "status" => status(state, current, theme)?,
+        "picker" => run("omarchy-shell", ["shell", "toggle", "omarchy.menu", r#"{"menu":"appearance.vampiric"}"#])?,
+        "logo" if args.len() == 4 => run("$root/desktop/manage", ["select", args[1].clone(), args[2].clone(), args[3].clone()])?,
+        "toggle" | "back" | "vampiric" | "maplepreneur" if args.len() <= 1 => switch_theme(p, theme, action)?,
+        _ => {
+            let file = wallpaper(root, current, args)?
+            if theme != "vampiric" { fail invalid("Switch to Vampiric first.") }
+            run("omarchy", ["theme", "bg", "set", file])?
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            dispatch(std.os.args())?
+            0
+        } catch {
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("vampiric-theme ($kind) $path")
+                1
+            }
+        }
+    }
+}

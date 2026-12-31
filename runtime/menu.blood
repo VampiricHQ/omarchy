@@ -1,0 +1,80 @@
+namespace nocturne
+
+// Retain the shell's unknown keys and the distinction between string and
+// object entries. The four-element slot matches the earlier on-disk format.
+priv fn parse<T: std.Json>(raw: str) -> T fails { std.sys.IoError } {
+    std.json.decode<T>(raw) catch { _ => fail invalid("Invalid shell layout") }
+}
+
+priv fn value<T: std.Json>(item: T) -> std.json.Value fails { std.sys.IoError } {
+    parse<std.json.Value>(std.json.encode(item))?
+}
+
+priv fn relocate(mut layout: Map<str, std.json.Value>, active: bool) -> bool fails { std.sys.IoError } {
+    let src = if active { "omarchy.menu" } else { "vampiric.logo" }
+    let dst = if active { "vampiric.logo" } else { "omarchy.menu" }
+    let keys = layout.keys_view().to_vec()
+    for group in keys {
+        let section = layout.get(group) ?? .Null
+        if !section.is_array() { continue }
+        let entries = parse<Vec<std.json.Value>>(section.encode())?
+        for i in 0..entries.len() {
+            let item = entries[i]
+            let row = Map.new<str, std.json.Value>()
+            if item.is_str() { row.insert("id", item.clone()) }
+            else if item.is_object() { row = parse<Map<str, std.json.Value>>(item.encode())? }
+            else { continue }
+            if row.lookup("id") != .Some(.Str(src.clone())) || row.contains("exec") ||
+               row.contains("source") || row.contains("type") { continue }
+            row.insert("id", .Str(dst.clone()))
+            if active {
+                let slot: Vec<std.json.Value> = [
+                    .Str(group.clone()), std.json.Value.from_u64(i), .Bool(item.is_str()), .Bool(layout.contains("right"))
+                ]
+                row.insert("vampiricSlot", value(slot)?)
+                let _ = entries.remove(i) ?? .Null
+                layout.insert(group.clone(), value(entries)?)
+                let right = parse<Vec<std.json.Value>>((layout.get("right") ?? value(Vec.new<str>())?).encode())?
+                right.push(value(row)?)
+                layout.insert("right", value(right)?)
+            } else if row.remove("vampiricSlot") is .Some(slot) {
+                let origin = (slot.at(0) ?? .Null).as_str() ?? ""
+                let pos = (slot.at(1) ?? .Null).as_u64() ?? 0
+                let was_string = (slot.at(2) ?? .Null).as_bool() ?? false
+                let had_right = (slot.at(3) ?? .Null).as_bool() ?? true
+                if origin.is_empty() || slot.len() != 4 { fail invalid("Invalid saved menu slot") }
+                let _ = entries.remove(i) ?? .Null
+                layout.insert(group.clone(), value(entries)?)
+                let target = parse<Vec<std.json.Value>>((layout.get(origin) ?? value(Vec.new<str>())?).encode())?
+                let entry = if was_string && row.len() == 1 { std.json.Value.Str(dst.clone()) } else { value(row)? }
+                target.insert(std.num.min(pos, target.len()), move entry) catch { _ => fail invalid("Invalid menu position") }
+                layout.insert(origin, value(target)?)
+                if !had_right && (layout.get("right") ?? .Null).len() == 0 {
+                    let _ = layout.remove("right")
+                }
+            } else {
+                entries[i] = if item.is_str() { std.json.Value.Str(dst.clone()) } else { value(row)? }
+                layout.insert(group.clone(), value(entries)?)
+            }
+            return true
+        }
+    }
+    false
+}
+
+priv fn logo(home: str, active: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "$home/.config/omarchy/shell.json"
+    if !std.sys.Fs.exists(path)? { return }
+    let file = std.sys.Fs.resolve(path)?
+    let raw = read(file)?
+    let shell = parse<Map<str, std.json.Value>>(raw)?
+    let .Some(data) = shell.lookup("bar") else { return }
+    let bar = parse<Map<str, std.json.Value>>(data.encode())?
+    let .Some(items) = bar.lookup("layout") else { return }
+    let layout = parse<Map<str, std.json.Value>>(items.encode())?
+    if !relocate(mut layout, active)? { return }
+    bar.insert("layout", value(layout)?)
+    shell.insert("bar", value(bar)?)
+    if read(file)? != raw { fail invalid("Menu layout changed during switch. Try again.") }
+    std.sys.write_text(file, "${std.json.encode_pretty(shell)}\n")?
+}

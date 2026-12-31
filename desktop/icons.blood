@@ -1,0 +1,182 @@
+namespace vamp_desktop
+
+@derive(std.Json)
+priv struct Glyphs { apps: Map<str, str>, status: Map<str, str> }
+@derive(std.Json)
+priv struct Aliases { launcher: Map<str, Vec<str>>, desktop: Map<str, Vec<str>> }
+
+priv fn svg(body: str) -> str {
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"96\" height=\"96\" viewBox=\"0 0 24 24\">$body</svg>\n"
+}
+
+priv fn seal(body: str) -> str {
+    let contour = "M2 2Q7 0 12 2Q17 0 22 2L23 15Q22 19 18 20L12 23L6 20Q2 19 1 15Z"
+    let shape = "<path d=\"$contour\" fill=\"#181926\" fill-rule=\"evenodd\"/>"
+    let rim = "<path d=\"$contour\" fill=\"none\" stroke=\"#BD93F9\" stroke-width=\"1.1\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    "$shape$rim<g transform=\"translate(4.2 3.4) scale(.65)\">$body</g><circle cx=\"12\" cy=\"20.5\" r=\"1.25\" fill=\"#FF79C6\"/>"
+}
+
+priv fn bar_art(path: str, glyphs: Glyphs) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(path)?
+    for (id, item) in glyphs.apps.entries() {
+        if !valid_id(id, false) { fail invalid("Invalid application glyph: $id") }
+        std.sys.Fs.write_atomic("$path/app-$id.svg", svg(item))?
+    }
+    for (id, item) in glyphs.status.entries() {
+        if !valid_id(id, false) { fail invalid("Invalid status glyph: $id") }
+        std.sys.Fs.write_atomic("$path/$id.svg", svg(item))?
+    }
+}
+
+priv fn toolbox_id(id: str) -> bool {
+    let prefix = "jetbrains-rubymine-"
+    if !id.starts_with(prefix) || id.len() == prefix.len() { return false }
+    for ch in id[prefix.len()..].chars() {
+        if ch != 45 && !(ch >= 48 && ch <= 57) && !(ch >= 65 && ch <= 70) && !(ch >= 97 && ch <= 102) { return false }
+    }
+    true
+}
+
+priv fn aliases(p: Paths) -> Aliases needs { std.sys.Fs } fails { std.sys.IoError } {
+    let data = load<Aliases>("${p.source}/aliases.json")?
+    let applications = "${p.data}/applications"
+    if !std.sys.Fs.exists(applications)? { return data }
+    let launcher = data.launcher.get("RubyMine") ?? []
+    let desktop = data.desktop.get("RubyMine") ?? []
+    for file in std.sys.Fs.list(applications)? {
+        if !file.name.starts_with("jetbrains-rubymine") || !file.name.ends_with(".desktop") { continue }
+        for line in read("$applications/${file.name}")?.lines() {
+            if !line.starts_with("Icon=") { continue }
+            let id = line[5..]
+            if toolbox_id(id) {
+                launcher.push("$id.svg")
+                desktop.push("scalable/apps/$id.svg")
+                break
+            }
+        }
+    }
+    data.launcher.insert("RubyMine", launcher)
+    data.desktop.insert("RubyMine", desktop)
+    data
+}
+
+priv fn draw_icons(target: str, paths: Map<str, Vec<str>>, glyphs: Glyphs, choice: str, web: str)
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    for name in paths.keys_view() {
+        let body = glyphs.apps.get(name) ?? fail invalid("Missing glyph: $name")
+        let branded = name == "Omarchy" || name == "Vampiric" || name == "T3CodeBadge"
+        let icon = if branded { "" } else { svg(seal(body)) }
+        for rel in paths.get(name) ?? [] {
+            if !rel.ends_with(".svg") || rel.starts_with("/") || rel.split("/").contains("..") {
+                fail invalid("Invalid icon alias: $rel")
+            }
+            let path = "$target/$rel"
+            std.sys.Fs.make_dir_all(parent(path)?)?
+            if rel.ends_with("/vampiric-web.svg") || rel == "vampiric-web.svg" {
+                std.sys.Fs.write_atomic(path, web)?
+            } else if branded { std.sys.Fs.write_atomic(path, choice)? }
+            else { std.sys.Fs.write_atomic(path, icon)? }
+        }
+    }
+}
+
+priv const MARKER: str = ".vampiric-files.json"
+
+priv fn manifest(folder: str) -> Map<str, str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let files = Map.new<str, str>()
+    let tree = std.fs_ops.walk_dir_report(folder)?
+    if !tree.skipped.is_empty() { fail invalid("Cannot inspect ${tree.skipped[0]}") }
+    for item in tree.entries {
+        if item.is_dir { continue }
+        if kind(item.path)? != .Some(.File) { fail invalid("Custom link or special file: ${item.path}") }
+        let rel = item.path[folder.len()+1..]
+        if rel != MARKER {
+            let hash = std.enc.hex_str(std.crypto.sha256(std.sys.Fs.read(item.path)?))
+            files.insert(rel.clone(), hash)
+        }
+    }
+    files
+}
+
+priv fn check_tree(folder: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if kind(folder)?.is_none() { return }
+    if kind(folder)? != .Some(.Dir) || kind("$folder/$MARKER")? != .Some(.File) {
+        fail invalid("Unmanaged path: $folder")
+    }
+    let known = load<Map<str, str>>("$folder/$MARKER")?
+    for (rel, hash) in manifest(folder)?.entries() {
+        if known.lookup(rel) != .Some(hash.clone()) { fail invalid("Keeping custom file $folder/$rel") }
+    }
+}
+
+// Prepare a sibling tree and recheck ownership right before the swap. If the
+// final rename fails the original is restored, never removed as scratch data.
+priv fn replace_tree(p: Paths, folder: str, names: Aliases, glyphs: Glyphs, choice: str, web: str)
+    needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(parent(folder)?)?
+    let (pid, nonce) = std.sys.Fs.temp_seed(folder)
+    let stage = "$folder.tmp.$pid.$nonce"
+    let previous = "$stage.previous"
+    std.sys.Fs.create_dir_mode(stage, 448)?
+    errdefer { std.sys.Fs.remove_tree(stage) ?? () }
+    if folder == p.bar { widgets(p, stage, glyphs)? }
+    else if folder == p.desktop {
+        draw_icons(stage, names.desktop, glyphs, choice, web)?
+        copy("${p.source}/index.theme", "$stage/index.theme")?
+    } else { draw_icons(stage, names.launcher, glyphs, choice, web)? }
+    std.sys.Fs.write_atomic("$stage/$MARKER", std.json.encode_pretty(manifest(stage)?))?
+    check_tree(folder)?
+    let replacing = std.sys.Fs.exists(folder)?
+    if replacing { std.sys.Fs.rename(folder, previous)? }
+    try { std.sys.Fs.rename(stage, folder)? } catch {
+        err => {
+            if replacing { std.sys.Fs.rename(previous, folder)? }
+            fail err
+        }
+    }
+    if replacing { std.sys.Fs.remove_tree(previous)? }
+}
+
+priv fn install(p: Paths, selected: str)
+    needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    for root in [p.bar.clone(), p.launcher.clone(), p.desktop.clone()] { check_tree(root)? }
+    std.sys.Fs.make_dir_all(p.theme)?
+    for target in ["bar", "launcher"] {
+        let path = "${p.theme}/$target-logo"
+        if !std.sys.Fs.exists(path)? { save(path, "vampiric-tech still\n", .None)? }
+    }
+    let value = if selected.is_empty() { read("${p.theme}/launcher-logo")?.trim() } else { selected.clone() }
+    let parts = value.split(" ")
+    if parts.len() != 2 { fail invalid("Invalid launcher setting") }
+    let choice = if value == "vampiric-tech still" { read("${parent(p.source)?}/logo/mark.svg")? }
+                 else { mark(p, parts[0], parts[1])? }
+    let web = mark(p, "vampiric-web", "still")?
+    let glyphs = load<Glyphs>("${p.source}/glyphs.json")?
+    let names = aliases(p)?
+    for root in [p.bar.clone(), p.launcher.clone(), p.desktop.clone()] {
+        replace_tree(p, root, names, glyphs, choice, web)?
+    }
+    let sources = load<Map<str, str>>("${p.bar}/sources.json")?
+    std.sys.Stdio.write_out("Installed ${glyphs.apps.len()} Vampiric symbols and ${sources.len()} bar widget renderers.\n")?
+}
+
+priv fn uninstall(p: Paths)
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    restore(p)?
+    let roots = [p.launcher.clone(), p.desktop.clone(), p.bar.clone()]
+    for folder in roots { check_tree(folder)? }
+    for folder in roots { std.sys.Fs.remove_tree(folder)? }
+}
+
+priv fn select(p: Paths, target: str, name: str, mode: str)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if target != "bar" && target != "launcher" { fail invalid("Expected bar or launcher") }
+    let _ = mark(p, name, mode)?
+    let label = picker(p)?.logos.get(name) ?? fail invalid("Unknown logo")
+    if target == "launcher" { install(p, "$name $mode")? }
+    save("${p.theme}/$target-logo", "$name $mode\n", .None)?
+    if target == "launcher" && current()? == "vampiric" {
+        let _ = run(["omarchy", "icons", "set", "vampiric"])?
+    }
+    std.sys.Stdio.write_out("$target: $label ($mode)\n")?
+}

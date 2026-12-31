@@ -1,0 +1,42 @@
+{
+  "buttons": {
+    "audio": "Skin.sound(root.hasOutput, root.outputMuted, root.outputVolume, !!root.sink && root.isHeadphones(root.sink))",
+    "bluetooth": "Skin.radio(!!root.adapter && root.adapter.enabled, root.connectedDevices.length > 0, !!root.adapter && root.adapter.discovering)",
+    "mv7plus": "Skin.microphone(root.micMuted, root.autoLevel, root.gainDb)",
+    "microphone": "root.muted ? \"mic-muted\" : root.inUse ? \"dictation\" : \"mic\"",
+    "power": "Skin.power(root.batteryFraction, root.charging, root.chargeThresholdActive, root.batteryFull)",
+    "weather": "Skin.sky(panelLoader.item ? panelLoader.item.current : null, button.text)",
+    "elsewhen": "\"globe\"",
+    "system-update": "\"update\"",
+    "keyboard-layout": "\"keyboard\"",
+    "camera": "\"webcam\"",
+    "network": "Skin.link(root.kind, root.signalStrength, Networking.wifiEnabled)",
+    "monitor": "Quickshell.screens.length > 1 ? \"monitor\" : \"desktop\"",
+    "agents": "root.alarming ? \"agent-alert\" : \"agent\""
+  },
+  "indicators": {
+    "StayAwake": "coffee",
+    "Dnd": "dnd",
+    "NightLight": "nightlight",
+    "PasswordlessLogin": "unlock",
+    "PasswordlessSudo": "sudo",
+    "Reminder": "bell",
+    "RemoteSession": "remote",
+    "ScreenRecording": "record"
+  },
+  "providers": {
+    "codex": "Codex",
+    "copilot": "Copilot",
+    "kimi": "Kimi",
+    "opencode": "OpenCode",
+    "cursor": "Cursor",
+    "claude": "Anthropic",
+    "grok": "GrokBuild",
+    "agy": "Antigravity",
+    "qwen": "Qwen",
+    "local": "Server",
+    "vibe": "MuseCode",
+    "ollama": "AI",
+    "openrouter": "Router"
+  }
+}

@@ -1,29 +1,5 @@
 #!/usr/bin/env bash
-# Release the previous widgets before other themes claim them. Claim ours last.
-set -euo pipefail
-root="$HOME/.local/share/omarchy-vampiric"
-base="$HOME/.local/state/omarchy"
-state="$base/vampiric"
-mkdir -p "$state"
-exec 5>"$state/hook.lock"
-flock 5
-[[ $(<"$base/current/theme.name") == "$2" ]] || exit 0
-if [[ $1 == off ]]; then
-  [[ $2 != vampiric && -f $state/started ]] || exit 0
-else
-  [[ $2 == vampiric ]] || exit 0
-  touch "$state/started"
-  rm -f "$state/active"
-fi
-exec >>"$state/transition.log" 2>&1
-printf '%s %s %s\n' "$(date -Is)" "$1" "$2"
-result=0
-for part in desktop/manage cursor/manage bin/logo bin/t3; do
-  "$root/$part" "$1" 5>&- || { echo "Failed $part"; result=1; }
-done
-(( result == 0 )) || exit 1
-if [[ $1 == off ]]; then
-  rm -f "$state/active" "$state/started"
-else
-  touch "$state/active"
-fi
+# The hook runs after the installer has created the private state directory.
+set -eu
+exec >>"$HOME/.local/state/omarchy/vampiric/transition.log" 2>&1
+exec "$HOME/.local/share/omarchy-vampiric/bin/vampiric-theme" --hook "$@"

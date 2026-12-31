@@ -1,0 +1,10 @@
+Package {
+    name: "vamp_cursor"
+    version: "1.0.0"
+    toolchain: "0.0.28"
+    entry: "vamp_cursor.main"
+    ffi: Ffi {
+        symbols: ["compress2", "compressBound", "crc32"]
+        linux: Link { libs: ["z"] }
+    }
+}

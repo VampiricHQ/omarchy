@@ -1,0 +1,193 @@
+namespace vamp_desktop
+
+// Exercise the real native command with an isolated HOME. Its entire PATH
+// consists of these test doubles, so it cannot change live user settings.
+priv fn fake_settings(home: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let script = r#"#!/bin/bash
+set -eu
+cd "$HOME/.local/state/omarchy/current"
+case "${0##*/} $1" in
+  'omarchy icons')
+    case "$2" in
+      current) if [[ -f icons.name ]]; then /usr/bin/cat icons.name; else echo papercraft; fi;;
+      set) echo "$3" >icons.name;;
+      *) exit 2;;
+    esac;;
+  'dconf read') if [[ -f gtk ]]; then /usr/bin/cat gtk; fi;;
+  'gsettings get') if [[ -f gtk ]]; then /usr/bin/cat gtk; else echo "'Adwaita'"; fi;;
+  'gsettings set') if [[ $4 == Vampiric ]]; then echo "'Vampiric'" >gtk; else echo "$4" >gtk; fi;;
+  'gsettings reset') /usr/bin/rm -f gtk;;
+  *) exit 2;;
+esac
+"#
+    for name in ["omarchy", "dconf", "gsettings"] {
+        let file = "$home/bin/$name"
+        std.sys.write_text(file, script)?
+        let fd = std.sys.Fs.open(file, .ReadWriteCreateNoFollow)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.set_file_mode(fd, 448)?
+    }
+}
+
+priv fn desktop_command(home: str, here: str, op: str, success: bool)
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("/usr/bin/env")
+    cmd.args = ["HOME=$home", "XDG_DATA_HOME=$home/.local/share", "PATH=$home/bin",
+                "$home/bin/vampiric-desktop", here.clone()]
+    for arg in op.split(" ") { cmd.args.push(arg.clone()) }
+    try {
+        let output = std.sys.Process.run(cmd)?
+        if !success { fail invalid("Unexpected success: $op") }
+        if !output.stderr.is_empty() { fail invalid("$op: ${output.stderr}") }
+    } catch {
+        std.sys.Nonzero { output } => { if success { fail invalid("$op: ${output.stderr}") } },
+        _ => ?
+    }
+}
+
+priv fn check_art(tree: str, count: u64) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let files: Vec<str> = ["xmllint", "--nonet", "--noout"]
+    for item in std.fs_ops.walk_dir_report(tree)?.entries {
+        if item.is_dir || !item.path.ends_with(".svg") { continue }
+        let rel = std.text.ascii_lower_str(item.path[tree.len()..].clone())
+        if rel.contains("grok-bot") || rel.contains("grokbot") || rel.contains("obsidian") {
+            fail invalid("Unexpected app alias: $rel")
+        }
+        files.push(item.path.clone())
+    }
+    if files.len() != count + 3 { fail invalid("Wrong icon count in $tree: ${files.len()-3}") }
+    let _ = run(files)?
+}
+
+test "desktop install, activate, restore, preserve edits, and uninstall" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("vampiric desktop ")?
+        defer std.r#test.TempDir.close(move temp)?
+        let home = temp.path()
+        let here = run(["pwd"])?
+        let cfg = "$home/.config/omarchy"
+        let shell = "$cfg/shell.json"
+        let qt = "$home/.config/qtengine/config.json"
+        let state = "$home/.local/state/omarchy"
+        let current = "$state/current"
+        let cache = "$state/vampiric-desktop/bar"
+        let apps = "$cfg/icons/vampiric"
+        let desktop = "$home/.local/share/icons/Vampiric"
+        for dir in [cfg.clone(), current.clone(), parent(qt)?, "$home/bin"] { std.sys.Fs.make_dir_all(dir)? }
+        fake_settings(home)?
+        let _ = run(["blood", "build", "--offline", "-o", "$home/bin/vampiric-desktop"])?
+        let menu_path = "$cfg/extensions/omarchy-menu.jsonc"
+        let custom = r#"{
+  // Keep my label, whitespace, and the trailing comma.
+  "appearance.vampiric": {"label":"Night,}"},
+}
+"#
+        std.sys.Fs.make_dir_all(parent(menu_path)?)?
+        std.sys.write_text(menu_path, custom)?
+        desktop_command(home, here, "menu check", true)?
+        assert read(menu_path)? == custom
+        desktop_command(home, here, "menu install", true)?
+        let installed_menu = read(menu_path)?
+        desktop_command(home, here, "menu install", true)?
+        assert read(menu_path)? == installed_menu
+        let entries = parse_menu(installed_menu)?
+        assert entries.len() == 199
+        assert entries.contains("appearance.vampiric.wallpapers.sanctum.portrait-loop")
+        assert field(entries.get("appearance.vampiric") ?? .Null, "label") == .Str("Night,}")
+        let changed_menu = installed_menu.replace("Top bar logo", "My preferred logo")
+        std.sys.write_text(menu_path, changed_menu)?
+        for op in ["menu check", "menu install", "menu remove"] { desktop_command(home, here, op, false)? }
+        assert read(menu_path)? == changed_menu
+        std.sys.write_text(menu_path, installed_menu)?
+        desktop_command(home, here, "menu remove", true)?
+        assert read(menu_path)? == custom
+
+        let original = r#"{"bar":{"layout":{"left":["omarchy.workspaces","custom.home"],
+          "right":[{"id":"omarchy.audio","custom":19},{"id":"omarchy.bluetooth","source":"user.qml"},
+                   {"id":"omarchy.clock","format":"HH:mm"},"omarchy.tray"]}},"idle":{"lock":420}}"#
+        let initial_qt = r#"{"theme":{"iconTheme":"Adwaita","other":4}}"#
+        std.sys.write_text(shell, original)?
+        std.sys.write_text(qt, initial_qt)?
+        for op in ["install", "install", "check"] { desktop_command(home, here, op, true)? }
+        assert load<Map<str, str>>("$cache/sources.json")?.len() == 16
+        check_art(apps, 569)?
+        check_art(desktop, 1400)?
+        check_art("$cache/art", 278)?
+        let mark = read("$here/../logo/mark.svg")?
+        for icon in ["$apps/t3-code.svg", "$apps/t3code.svg", "$desktop/scalable/apps/com.t3tools.T3Code.svg"] {
+            assert read(icon)? == mark
+        }
+        assert read("$cache/art/app-T3CodeBadge.svg")?.contains(mark.split("</title>")[1].split("</svg>")[0])
+        if std.sys.which("node", .AllowScripts).is_some() {
+            let _ = run(["node", "$here/test-states.cjs", cache.clone()])?
+        }
+
+        // A bar-only clone can use the artwork while preserving its own state.
+        // A service plugin keeps the original registration.
+        for name in ["custom.network", "custom.service"] {
+            let dir = "$cfg/plugins/$name"
+            std.sys.Fs.make_dir_all(dir)?
+            let manifest = r#"{"id":"NAME","kinds":["bar-widget"],"omarchy":{"clonedFrom":"omarchy.network"},
+                              "entryPoints":{"barWidget":"Panel.qml"}}"#.replace("NAME", name)
+            if name == "custom.service" { manifest = manifest.replace(r#""bar-widget""#, r#""bar-widget","service""#) }
+            std.sys.write_text("$dir/manifest.json", manifest)?
+            let widget = r#"Item {
+  property bool vpnShieldVisible: true
+  property string helper: Qt.resolvedUrl("vpn-bar-state.sh")
+  BarIconButton {
+    id: button
+  }
+}"#
+            std.sys.write_text("$dir/Panel.qml", widget)?
+        }
+        desktop_command(home, here, "select launcher vampiric-cloud animated", true)?
+        assert read("$apps/t3-code.svg")? == read("$here/../logo/marks/vampiric-cloud-animated.svg")?
+        let sources = load<Map<str, str>>("$cache/sources.json")?
+        assert sources.contains("custom.network") && !sources.contains("custom.service")
+        let clone = read("$cache/custom.network/Panel.qml")?
+        assert clone.contains("root.vpnShieldVisible ? -2 : 0") && clone.contains("file:///")
+        assert clone.contains("%20") && clone.contains("/custom.network/vpn-bar-state.sh")
+        desktop_command(home, here, "select bar vampiric-cloud still", true)?
+        assert read("$state/vampiric/bar-logo")? == "vampiric-cloud still\n"
+        desktop_command(home, here, "select bar ../invalid still", false)?
+
+        for op in ["on", "on"] { desktop_command(home, here, op, true)? }
+        let layout = field(field(load<std.json.Value>(shell)?, "bar"), "layout")
+        let left = field(layout, "left")
+        let right = field(layout, "right")
+        for group in [left.clone(), right.clone()] {
+            let source = field(group.at(0) ?? .Null, "source").as_str() ?? ""
+            assert kind(source)? == .Some(.File)
+        }
+        assert left.at(1)? == .Str("custom.home")
+        assert std.json.encode(field(right.at(0) ?? .Null, "custom")) == "19"
+        assert field(right.at(1) ?? .Null, "source") == .Str("user.qml")
+        assert read("$current/gtk")?.trim() == "'Vampiric'"
+        assert read("$current/icons.name")?.trim() == "vampiric"
+        assert read(qt)? == initial_qt.replace("Adwaita", "Vampiric")
+        for op in ["off", "off"] { desktop_command(home, here, op, true)? }
+        assert read(qt)? == initial_qt
+        assert !std.sys.Fs.exists("$current/icons.name")? && !std.sys.Fs.exists("$current/gtk")?
+        assert load<std.json.Value>(shell)? == decode<std.json.Value>(original, shell)?
+
+        std.sys.write_text("$current/icons.name", "original\n")?
+        std.sys.write_text("$current/gtk", "'Breeze'\n")?
+        desktop_command(home, here, "on", true)?
+        let edited = original.replace("\"custom\":19", "\"custom\":20,\"source\":\"later.qml\"")
+        std.sys.write_text(shell, edited)?
+        std.sys.write_text(qt, initial_qt.replace("Adwaita", "User"))?
+        std.sys.write_text("$current/icons.name", "manual\n")?
+        desktop_command(home, here, "off", true)?
+        assert read(shell)? == edited
+        assert read(qt)? == initial_qt.replace("Adwaita", "User")
+        assert read("$current/icons.name")?.trim() == "manual"
+        assert read("$current/gtk")?.trim() == "'Breeze'"
+
+        std.sys.write_text("$apps/custom.svg", "keep")?
+        for op in ["check", "install", "uninstall"] { desktop_command(home, here, op, false)? }
+        assert read("$apps/custom.svg")? == "keep"
+        std.sys.Fs.remove("$apps/custom.svg")?
+        for op in ["uninstall", "uninstall"] { desktop_command(home, here, op, true)? }
+        for folder in [apps, desktop, cache] { assert !std.sys.Fs.exists(folder)? }
+    }
+}

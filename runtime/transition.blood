@@ -1,0 +1,86 @@
+namespace nocturne
+
+priv fn safe_name(name: str) -> bool {
+    if name.is_empty() { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) { continue }
+        if i == 0 || (c != 46 && c != 95 && c != 45) { return false }
+    }
+    true
+}
+
+priv fn t3(p: Setup, active: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let folder = p.t3
+    let root = p.runtime
+    if !std.sys.Fs.exists(folder)? || std.sys.which("t3", .AllowScripts).is_none() { return }
+    let state = p.state
+    let previous = "$state/return-t3"
+    let show = capture("t3", ["theme", "show"]) ?? ""
+    if show.is_empty() { return }
+    let id = ""
+    for line in show.lines() {
+        if line.starts_with("Environment theme: \"") { id = line.split("\"")[1].clone() }
+    }
+    if active {
+        let path = "$state/t3-files.json"
+        let known = inventory(path)?
+        let files = ["$folder/vampiric.png", "$folder/vampiric.json"]
+        for file in files { check(file, known)? }
+        if id != "vampiric" { std.sys.write_text(previous, "$id\n")? }
+        copy("$root/stills/5-observatory.png", files[0])?
+        run("t3", ["theme", "set", "$root/t3/vampiric.json"])?
+        let owned = Map.new<str, str>()
+        for file in files { owned.insert(file.clone(), digest(file)?) }
+        record(path, owned)?
+    } else if std.sys.Fs.exists(previous)? {
+        if id == "vampiric" {
+            let restore = read(previous)?.trim()
+            if safe_name(restore) { run("t3", ["theme", "set", restore])? }
+            else {
+                run("t3", ["theme", "set", "t3-code"])?
+                run("t3", ["theme", "clear"])?
+            }
+        }
+        std.sys.Fs.remove(previous)?
+    }
+}
+
+priv fn remove_file(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+}
+
+// The early hook releases old settings, the late one applies the new settings.
+// Keep processing independent components on failure so a retry can recover.
+priv fn transition(p: Setup, action: str, theme: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let state = p.state
+    let lock = std.sys.Fs.lock_path("$state/hook.lock")?
+    defer lock.release()
+    let active = action == "on"
+    if read("${parent(state)}/current/theme.name")?.trim() != theme || active != (theme == "vampiric") { return }
+    if active {
+        std.sys.write_text("$state/started", "")?
+        remove_file("$state/active")?
+    } else if !std.sys.Fs.exists("$state/started")? { return }
+    let failed = false
+    for part in ["desktop/manage", "cursor/manage", "logo", "t3"] {
+        try {
+            match part {
+                "logo" => logo(p.home, active)?,
+                "t3" => t3(p, active)?,
+                _ => run("${p.runtime}/$part", [action.clone()])?,
+            }
+        } catch {
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("Failed $part ($kind) $path")
+                failed = true
+            }
+        }
+    }
+    if failed { fail invalid("Could not complete $action for $theme") }
+    if active { std.sys.write_text("$state/active", "")? }
+    else {
+        remove_file("$state/active")?
+        remove_file("$state/started")?
+    }
+}

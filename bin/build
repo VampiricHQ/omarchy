@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Build into a caller-owned temporary directory, never the installed tree.
+set -euo pipefail
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+target=$(realpath -e "${1:?Expected an output directory}")
+if ! command -v blood >/dev/null; then
+  echo 'Install Blood 0.0.28 from https://blood-lang.org before building.' >&2
+  exit 1
+fi
+for package in runtime desktop cursor; do
+  name=$package
+  [[ $package != runtime ]] || name=theme
+  (cd "$root/$package" && blood build --offline --release -o "$target/vampiric-$name")
+done

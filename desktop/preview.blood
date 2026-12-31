@@ -1,0 +1,66 @@
+namespace vamp_desktop
+
+// The two documentation commands share the same vector paths as live widgets.
+priv fn layer(body: str, transform: str) -> str {
+    "<g transform=\"$transform\">$body</g>"
+}
+
+priv fn preview(glyphs: Glyphs) -> str fails { std.sys.IoError } {
+    let text = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 390" width="1560" height="780"><rect x="0" y="0" width="780" height="390" rx="14" fill="#282A36"/>"##
+    let names = ["Vampiric", "Blood", "T3CodeBadge", "Terminal", "FileManager", "RubyMine", "ChatGPT",
+                 "Chrome", "GitHub", "Docker", "WhatsApp", "OpenCode", "Hex", "Spotify", "Discord", "Slack",
+                 "Gmail", "Kimi", "GoogleDrive", "FolderCode", "TaskList", "Keyboard", "X", "YouTube"]
+    for i in 0..names.len() {
+        let glyph = glyphs.apps.get(names[i]) ?? fail invalid("Missing icon ${names[i]}")
+        let content = if names[i] == "T3CodeBadge" { glyph } else { seal(glyph) }
+        text.push(layer(content, "translate(${24+(i%12)*62} ${22+(i/12)*65}) scale(2)"))
+    }
+    let index = 0u64
+    for (_, body) in glyphs.status.entries() {
+        text.push(layer(body, "translate(${29+(index%18)*41} ${166+(index/18)*34})"))
+        index += 1
+    }
+    text.push("</svg>\n")
+    text
+}
+
+priv fn frame(status: Map<str, str>, n: u64) -> str fails { std.sys.IoError } {
+    // Sample 0..10 battery steps and 0..6 signal levels, rounding ties to even.
+    let step = n / 2 + if n % 4 == 3 { 1 } else { 0 }
+    let signal = (3*n + 5) / 10 - if n == 15 { 1 } else { 0 }
+    let level = if step < 8 { step / 2 } else { 4 }
+    let names = [
+        ["network-off", "wifi0", "wifi-weak", "wifi1", "wifi2", "wifi3", "wifi4"][signal].clone(),
+        ["bluetooth-off", "bluetooth", "bluetooth-search", "bluetooth-search", "bluetooth-connected"][level].clone(),
+        ["volume0", "volume1", "volume2", "volume3", "volume-boost"][level].clone(),
+        ["mic-muted", "mic-low", "mic", "mic-high", "dictation"][level].clone(),
+        ["night", "partly-night", "cloudy", "partly", "clear"][level].clone(),
+        if step < 3 { "agent-alert" } else { "agent" },
+        if step == 0 { "battery0" } else if step == 10 { "hold10" } else { "charge$step" }
+    ]
+    let text = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 52" width="930" height="156"><rect x="0" y="0" width="310" height="52" rx="0" fill="#282A36"/>"##
+    for i in 0..names.len() {
+        let body = status.get(names[i]) ?? fail invalid("Missing icon ${names[i]}")
+        text.push(layer(body, "translate(${14+43*i} 14)"))
+    }
+    text.push("</svg>")
+    text
+}
+
+priv fn motion(glyphs: Glyphs, output: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process }
+    fails { std.sys.IoError } {
+    if !output.starts_with("/") || !output.ends_with(".gif") { fail invalid("Expected an absolute .gif output path") }
+    let temp = std.r#test.TempDir.new()?
+    defer std.r#test.TempDir.close_quiet(move temp)
+    let dir = temp.path()
+    let args: Vec<str> = ["magick", "-delay", "10"]
+    for n in 0..21 {
+        std.sys.Fs.write_atomic("$dir/frame.svg", frame(glyphs.status, n)?)?
+        let _ = run(["rsvg-convert", "-o", "$dir/$n.png", "$dir/frame.svg"])?
+        args.push("$dir/$n.png")
+    }
+    for n in 1..20 { args.push("$dir/${20-n}.png") }
+    for flag in ["-loop", "0", "-layers", "Optimize"] { args.push(flag.clone()) }
+    args.push(output.clone())
+    let _ = run(args)?
+}

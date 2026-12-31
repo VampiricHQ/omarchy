@@ -1,0 +1,196 @@
+namespace nocturne
+
+priv struct Setup {
+    home: str, cfg: str, data: str, state: str, runtime: str, theme: str, command: str,
+    cursor: str, alias: str, plugin: str, launcher: str, t3: str, ledger: str
+}
+
+priv fn setup(home: str) -> Setup needs { std.sys.Env } {
+    let cfg = "$home/.config/omarchy"
+    let state = "$home/.local/state/omarchy/vampiric"
+    let data = setting("XDG_DATA_HOME", "$home/.local/share")
+    let t3 = setting("T3CODE_HOME", "$home/.t3")
+    Setup {
+        home: home.clone(), cfg: cfg.clone(), data, state: state.clone(),
+        runtime: "$home/.local/share/omarchy-vampiric", theme: "$cfg/themes/vampiric",
+        command: "$home/.local/bin/vampiric-theme", cursor: "$home/.local/share/icons/Vampiric-Cursors",
+        alias: "$home/.icons/Vampiric-Cursors", plugin: "$cfg/plugins/vampiric.logo",
+        launcher: "$cfg/icons/vampiric", t3: "$t3/userdata/themes", ledger: "$state/installed.json"
+    }
+}
+
+// Destination → source. Install only the executable and assets the desktop
+// needs. The build tree, test fixtures and artwork generators stay in Git.
+priv fn plan(p: Setup, src: str, build: str) -> Map<str, str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let files = Map.new<str, str>()
+    files.insert("${p.data}/applications/vampiric-theme.desktop", "$src/vampiric-theme.desktop")
+    files.insert("${p.theme}/colors.toml", "$src/colors.toml")
+    files.insert("${p.home}/.config/uwsm/env.d/61-vampiric-cursor.sh", "$src/cursor/env.sh")
+    for name in verify_pack("$src/grok-bot")? {
+        files.insert("${p.theme}/grok-bot/$name", "$src/grok-bot/$name")
+    }
+    for name in ["cursor/install", "cursor/manage", "cursor/art.txt", "cursor/shapes.txt", "cursor/env.sh",
+                 "desktop/manage", "desktop/State.js", "desktop/index.theme", "desktop/LICENSE-Omarchy",
+                 "desktop/LICENSE-Monitor", "bin/transition", "t3/vampiric.json"] {
+        files.insert("${p.runtime}/$name", "$src/$name")
+    }
+    for name in ["backgrounds", "logo", "desktop", "bin/local-only", "hooks"] {
+        let dir = "$src/$name"
+        let tree = Vec.new<str>()
+        collect(dir, mut tree)?
+        for file in tree {
+            if std.sys.Fs.stat(file)?.kind != .File { continue }
+            let leaf = file[dir.len()+1..file.len()]
+            match name {
+                "backgrounds" => {
+                    if !leaf.ends_with(".png") && !leaf.ends_with(".mp4") { continue }
+                    files.insert("${p.theme}/backgrounds/$leaf", file.clone())
+                    if leaf.ends_with(".png") { files.insert("${p.runtime}/stills/$leaf", file.clone()) }
+                },
+                "logo" => {
+                    files.insert("${p.plugin}/$leaf", file.clone())
+                    if leaf.ends_with(".svg") { files.insert("${p.runtime}/logo/$leaf", file.clone()) }
+                },
+                "desktop" => {
+                    if leaf.ends_with(".json") || leaf.ends_with(".txt") || leaf.ends_with(".svg") {
+                        files.insert("${p.runtime}/desktop/$leaf", file.clone())
+                    }
+                },
+                "hooks" => files.insert("${p.cfg}/hooks/theme-set.d/$leaf", file.clone()),
+                _ => files.insert("${p.runtime}/$name/$leaf", file.clone())
+            }
+        }
+    }
+    files.insert("${p.runtime}/bin/vampiric-theme", "$build/vampiric-theme")
+    files.insert("${p.runtime}/desktop/vampiric-desktop", "$build/vampiric-desktop")
+    files.insert("${p.runtime}/cursor/vampiric-cursor", "$build/vampiric-cursor")
+    files
+}
+
+priv fn preflight(p: Setup, files: Map<str, str>, owned: Map<str, str>) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    for tool in ["omarchy", "env", "gsettings", "dconf"] {
+        if std.sys.which(tool, .AllowScripts).is_none() { fail invalid("Missing $tool. Run as a desktop user in Omarchy.") }
+    }
+    if !std.sys.Fs.exists(p.ledger)? {
+        for path in [p.theme.clone(), p.runtime.clone(), p.plugin.clone(), p.cursor.clone(), p.alias.clone(),
+                     p.launcher.clone(), "${p.data}/icons/Vampiric", "${parent(p.state)}/vampiric-desktop/bar"] {
+            if std.sys.Fs.exists(path)? { fail invalid("Keeping existing installation at $path") }
+        }
+    }
+    for target in files.keys_view() {
+        let source = files.get(target) ?? ""
+        if std.sys.Fs.stat(source)?.kind != .File { fail invalid("Missing $source") }
+        check(target, owned)?
+    }
+    check(p.command, owned)?
+    let preferences = inventory("${p.state}/t3-files.json")?
+    for ext in ["png", "json", "webp", "jpg"] { check("${p.t3}/vampiric.$ext", preferences)? }
+}
+
+// Clean up only unchanged files under the old runtime when upgrading. A
+// locally customized helper is no longer owned and remains available.
+priv fn retire(p: Setup, mut owned: Map<str, str>, files: Map<str, str>) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    for path in owned.keys_view().to_vec() {
+        if !path.starts_with("${p.runtime}/") || path.contains("/../") || files.contains(path) { continue }
+        let expected = owned.remove(path) ?? ""
+        if !std.sys.Fs.exists(path)? { continue }
+        if digest(path)? == expected { std.sys.Fs.remove(path)? }
+        else { say("Kept edited file $path")? }
+    }
+}
+
+priv fn install(p: Setup, src: str, build: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(parent(p.state))?
+    if !std.sys.Fs.exists(p.state)? { std.sys.Fs.create_dir_mode(p.state, 0o700)? }
+    let lock = std.sys.Fs.lock_path("${p.state}/switch.lock")?
+    defer lock.release()
+    let owned = inventory(p.ledger)?
+    let files = plan(p, src, build)?
+    preflight(p, files, owned)?
+    let desktop = "$build/vampiric-desktop"
+    run(desktop, ["$src/desktop", "check"])?
+    run(desktop, ["$src/desktop", "menu", "check"])?
+    run("$build/vampiric-cursor", ["check"], "$src/cursor")?
+    run("omarchy", ["plugin", "validate", "$src/logo"])?
+    for target in files.keys_view() {
+        let file = files.get(target) ?? ""
+        if file.starts_with("$src/hooks/") {
+            run("omarchy", ["hook", "install", "theme-set", file])?
+        } else {
+            copy(file, target)?
+        }
+        owned.insert(target.clone(), digest(target)?)
+    }
+    std.sys.Fs.make_dir_all(parent(p.command))?
+    if !std.sys.Fs.exists(p.command)? {
+        std.sys.Fs.symlink("${p.runtime}/bin/vampiric-theme", p.command)?
+    }
+    owned.insert(p.command.clone(), digest(p.command)?)
+    retire(p, mut owned, files)?
+    record(p.ledger, owned)?
+    run("${p.runtime}/cursor/install", [])?
+    let cursors: Vec<str> = [p.alias.clone()]
+    collect(p.cursor, mut cursors)?
+    for path in cursors { owned.insert(path.clone(), digest(path)?) }
+    record(p.ledger, owned)?
+    run("${p.runtime}/desktop/manage", ["install"])?
+    run(desktop, ["$src/desktop", "menu", "install"])?
+    if std.sys.which("omarchy-shell", .AllowScripts).is_some() {
+        let cmd = std.sys.command("omarchy-shell")
+        cmd.args = ["shell", "rescanPlugins"]
+        cmd.timeout_ns = 12000000000
+        let _ = std.sys.Process.run_status(cmd)?
+    }
+    say("Installed. Run ${p.command} to switch.")?
+}
+
+priv fn owned_tree(p: Setup, folder: str) -> bool {
+    for root in [p.theme.clone(), p.runtime.clone(), p.cursor.clone(), p.plugin.clone()] {
+        if folder == root || folder.starts_with("$root/") { return true }
+    }
+    false
+}
+
+priv fn managed(p: Setup, file: str) -> bool {
+    if file.contains("/../") { return false }
+    if owned_tree(p, parent(file)) || file == p.command || file == p.alias { return true }
+    return file == "${p.data}/applications/vampiric-theme.desktop" ||
+           file == "${p.home}/.config/uwsm/env.d/61-vampiric-cursor.sh" ||
+           file == "${p.cfg}/hooks/theme-set.d/15-vampiric-release" ||
+           file == "${p.cfg}/hooks/theme-set.d/zz-vampiric-apply"
+}
+
+priv fn uninstall(p: Setup, desktop: str, assets: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(p.ledger)? { fail invalid("No managed installation found.") }
+    let current = "${parent(p.state)}/current"
+    if read("$current/theme.name")?.trim() == "vampiric" { run(p.command, ["back"])? }
+    let lock = std.sys.Fs.lock_path("${p.state}/switch.lock")?
+    defer lock.release()
+    let owned = inventory(p.ledger)?
+    if std.sys.Fs.exists("${p.state}/started")? { fail invalid("Switch away from Vampiric before removal.") }
+    run(desktop, [assets.clone(), "check"])?
+    run(desktop, [assets.clone(), "menu", "remove"])?
+    run(desktop, [assets.clone(), "uninstall"])?
+    let folders = Set.new<str>()
+    for file in owned.keys_view() {
+        if !managed(p, file) || !std.sys.Fs.exists(file)? { continue }
+        if owned.lookup(file) != (try digest(file)).ok() {
+            say("Kept edited file $file")?
+            continue
+        }
+        std.sys.Fs.remove(file)?
+        let dir = parent(file)
+        loop {
+            if !owned_tree(p, dir) || !folders.insert(dir.clone()) { break }
+            dir = parent(dir)
+        }
+    }
+    let paths = folders.items_view().to_vec()
+    paths.sort()
+    for i in 0..paths.len() {
+        let dir = paths[paths.len() - i - 1]
+        if std.sys.Fs.list(dir)?.is_empty() { std.sys.Fs.remove(dir)? }
+    }
+    std.sys.Fs.remove(p.ledger)?
+    say("Removed the desktop integration. Your T3 preset and history are retained.")?
+}

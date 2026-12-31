@@ -1,0 +1,69 @@
+namespace nocturne
+
+test "a relative export can be created directly in the caller's directory" {
+    assert parent("Restored portraits") == "."
+    assert parent("Export/Grok Bot") == "Export"
+    assert parent("/tmp/Grok Bot") == "/tmp"
+}
+
+test "all wallpaper commands resolve to published landscape and portrait files" {
+    provide { std.sys.Host } {
+        for scene in scenes() {
+            for aspect in ["landscape", "portrait"] {
+                for mode in ["loop", "auto"] {
+                    let path = wallpaper("unused", ".", [scene.clone(), mode.clone(), aspect.clone()])?
+                    let relative = path["./theme/".len()..]
+                    assert std.sys.Fs.stat("../$relative")?.kind == .File
+                }
+            }
+        }
+        assert wallpaper("lib", "current", ["keep", "still"])? == "lib/stills/6-tidepool.png"
+        assert wallpaper("lib", "current", ["skim", "animated", "portrait"])? == "current/theme/backgrounds/portraits/loops/6-tidepool.mp4"
+    }
+}
+
+test "a string menu returns to its original slot without leaving an empty section" {
+    let layout = parse<Map<str, std.json.Value>>(r#"{"left":["clock","omarchy.menu"],"other":42}"#)?
+    let original = layout.clone()
+    assert relocate(mut layout, true)?
+    assert (layout.get("right") ?? .Null).len() == 1
+    assert !relocate(mut layout, true)?
+    assert relocate(mut layout, false)?
+    assert layout == original
+}
+
+test "custom menu handlers are left alone and legacy logos can be released" {
+    let custom = parse<Map<str, std.json.Value>>(r#"{"right":[{"id":"omarchy.menu","exec":"custom"}]}"#)?
+    assert !relocate(mut custom, true)?
+    let legacy = parse<Map<str, std.json.Value>>(r#"{"center":[{"id":"vampiric.logo","volume":23}]}"#)?
+    assert relocate(mut legacy, false)?
+    assert legacy == parse<Map<str, std.json.Value>>(r#"{"center":[{"id":"omarchy.menu","volume":23}]}"#)?
+}
+
+test "a saved theme is a single plain identifier" {
+    assert safe_name("maplepreneur-winter")
+    assert safe_name("Dracula.2026")
+    for bad in ["", "--help", "../other", "path/theme", "two words", "a\nb"] { assert !safe_name(bad) }
+}
+
+test "the pack has 13 portraits in five formats and a guide" {
+    provide { std.sys.Host } {
+        let names = verify_pack("../grok-bot")?
+        assert names.len() == 67
+        assert names.contains("1024/dot.gif")
+    }
+}
+
+test "a manifest cannot request a path outside the pack or use a link" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close(move temp)?
+        let dir = temp.path()
+        let manifest = "$dir/SHA256SUMS"
+        std.sys.write_text(manifest, "hash  ../outside.png\n")?
+        assert (try verify_pack(dir)).is_err()
+        std.sys.Fs.remove(manifest)?
+        std.sys.Fs.symlink(std.sys.Fs.resolve("../grok-bot/SHA256SUMS")?, manifest)?
+        assert (try verify_pack(dir)).is_err()
+    }
+}
