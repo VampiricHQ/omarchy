@@ -1,115 +1,88 @@
 # Vampiric for Omarchy
 
-A moonlit desktop from the [Vampiric team](https://vampiric.tech/). Choose a scene from Vampiric Tech, [Vampiric Web](https://vampiric.dev/), [Vampiric Cloud](https://vampiric.cloud/) or [Hemocortex](https://hemocortex.com/). Switch back to your previous desktop with the same command.
+Watch the rose window light up across the lake, follow bats over a moonlit viaduct or settle into a candlelit terminal. Vampiric pairs 15 animated 4K scenes with a dark lilac palette, responsive bar icons and a matching cursor. One command takes you back to your previous desktop.
 
-![The Observatory, a moonlit telescope above a mountain lake](backgrounds/5-observatory.png)
+**[Try all 15 scenes on Vampiric.tech](https://vampiric.tech/omarchy/)** · [Install](#install) · [Switch back](#switch-back-or-remove) · [Grok Bot portraits](#grok-bot-portraits)
 
-[Twilight loop](backgrounds/loops/1-twilight.mp4) · [Midnight loop](backgrounds/loops/2-midnight.mp4) · [Nightfall loop](backgrounds/loops/3-nightfall.mp4) · [The Archive loop](backgrounds/loops/4-archive.mp4) · [The Observatory loop](backgrounds/loops/5-observatory.mp4) · [The Vault loop](backgrounds/loops/10-vault.mp4) · [Portrait versions](backgrounds/portraits/) · [All icons](desktop/README.md) · [Cursor pack](cursor/README.md)
+[![The Cathedral reflected in a moonlit lake](docs/previews/cathedral.webp)](https://vampiric.tech/omarchy/)
+
+| [Flight](backgrounds/loops/12-flight.mp4) | [Terminal](backgrounds/loops/13-terminal.mp4) | [Skyfall](backgrounds/loops/14-skyfall.mp4) | [Sanctum](backgrounds/loops/15-sanctum.mp4) |
+| --- | --- | --- | --- |
+| [![Bats crossing a viaduct](docs/previews/flight.webp)](backgrounds/12-flight.png) | [![A candlelit study](docs/previews/terminal.webp)](backgrounds/13-terminal.png) | [![Waterfalls under a floating island](docs/previews/skyfall.webp)](backgrounds/14-skyfall.png) | [![Stained glass and violet server racks](docs/previews/sanctum.webp)](backgrounds/15-sanctum.png) |
 
 ## Install
 
-Tested on Omarchy 4.6.1 with the Quickshell bar. Use a normal desktop account with Bash, Python 3.11+, Git, flock, gsettings and dconf. T3 Code and the Omarchy Wallpaper Engine (OWE) are optional. The theme uses your current terminal font. The T3 design prefers a locally installed Dank Mono and falls back to monospace. No fonts are bundled.
+Use your regular desktop account on Omarchy with the Quickshell bar. The installer builds three native programs with [Blood 0.0.28](https://github.com/anomalyco/blood#get-started). Have Git, Clang, zlib, Bash, `gsettings` and `dconf` available. If you already use another Blood version, run `blood toolchain install 0.0.28` to add the pinned version.
 
 ```sh
-git clone https://github.com/VampiricHQ/omarchy.git
+git clone --depth 1 https://github.com/VampiricHQ/omarchy.git
 cd omarchy
 ./install
 vampiric-theme
 ```
 
-Review [install](install) and [the switcher](bin/vampiric-theme) before running them. The installer copies the palette, backgrounds, generated icons, cursor, menu plugin and two ordered hooks under your home directory. It leaves the current theme active. If your shell lacks `~/.local/bin` on its path, run `~/.local/bin/vampiric-theme`.
+**Only the last command changes the active desktop.** The [installer](runtime/install.blood) checks for conflicts and writes under your home directory. The artwork ships in the checkout. After installation, the theme runs without the Blood compiler or a Python runtime of its own. If your shell cannot find the command, use `~/.local/bin/vampiric-theme`.
 
-## Switch
+Tested with Omarchy 4.6.1. Omarchy Wallpaper Engine (OWE) enables video playback. T3 Code is optional. The desktop keeps your font and the T3 preset falls back to monospace when Dank Mono is unavailable.
 
-Open **Vampiric Theme** in the application launcher, or choose **Appearance → Vampiric Theme** in the Omarchy menu. You can also run `vampiric-theme picker`. Choose **Top bar logo** and **Launcher logo** separately, then choose a mark and **Still** or **Animated**. Your choices persist between sessions, including when you select them before entering Vampiric.
+## Pick a scene
 
-Choose from Vampiric Tech, Vampiric Web, Vamp CLI, Vampiric Cloud and Hemocortex. The three websites have separate icons for [vampiric.dev](logo/marks/vampiric-site.svg), [vampiric.cloud](logo/marks/vampiriccloud-site.svg) and [hemocortex.com](logo/marks/hemocortex-site.svg). Seven historical marks remain available, including [Original Hemocortex](logo/marks/original-hemocortex.svg), [Tidepool](logo/marks/original-hemocortex-tidepool.svg) and [Skim](logo/marks/original-hemocortex-skim.svg). See the [logo files](logo/marks/) for the exact identifiers. To use the animated Keep mark on the bar and the still Web bat in the launcher, run
+Open **Appearance → Vampiric Theme → Wallpapers** or search for **Vampiric Theme** in the launcher. From a terminal, switch to Vampiric first, then try these commands.
+
+```sh
+vampiric-theme vampiric
+vampiric-theme cathedral loop
+vampiric-theme terminal still
+vampiric-theme skyfall loop portrait
+vampiric-theme scenes
+```
+
+Each scene has a **3840 × 2160** landscape and a separate **2160 × 3840** portrait composition. Both have a still and a silent 12-second loop.
+
+| Mode | What happens |
+| --- | --- |
+| `auto` | The default selects a PNG paired with a video. OWE controls playback. |
+| `still` | Selects the image alone, even when motion is enabled. |
+| `loop` | Selects the MP4 directly. Append `portrait` for a vertical screen. |
+
+[Browse all 30 stills and their loops](motion/README.md). The picker calls `tidepool` **Keep**. Both `keep` and `skim` still work. Use `hemocortex` for The Archive and `vampiric-tech` for The Observatory.
+
+## Make it yours
+
+![A row of bar icons changing with connectivity, audio, weather and battery status](desktop/states.gif)
+
+Use `vampiric-theme picker` to choose the **Top bar logo** and **Launcher logo** independently. Each choice persists across sessions. Try the animated Hemocortex beacon in the bar and a still Web bat in the launcher.
 
 ```sh
 vampiric-theme logo bar hemocortex animated
 vampiric-theme logo launcher vampiric-web still
+vampiric-theme status
 ```
 
-Choose **Hemocortex → Animated** for [Beacon](logo/marks/hemocortex-animated.webp). The blood drop falls through the gate, the towers light up in sequence and the cyan star flashes. Select `original-hemocortex-skim` for the previous [Scan animation](logo/marks/original-hemocortex-skim-animated.webp) or `original-hemocortex-tidepool` for [Tidepool](logo/marks/original-hemocortex-tidepool-animated.webp). Choose **Vampiric Cloud → Animated** to see the [bat spread its wings and glide](logo/marks/vampiric-cloud-animated.webp) through the cloud. With **Vamp CLI → Animated**, a terminal prompt flashes before the [little vampire winks, bites and bounces](logo/marks/vampiric-cli-animated.webp).
+[<img src="logo/marks/hemocortex-animated.webp" alt="Hemocortex beacon" width="60">](logo/marks/hemocortex-animated.webp)
+[<img src="logo/marks/vampiric-cloud-animated.webp" alt="Vampiric Cloud bat" width="60">](logo/marks/vampiric-cloud-animated.webp)
+[<img src="logo/marks/vampiric-cli-animated.webp" alt="Vamp CLI vampire" width="60">](logo/marks/vampiric-cli-animated.webp)
+[<img src="logo/marks/vampiric-site-animated.webp" alt="Vampiric Web brackets" width="60">](logo/marks/vampiric-site-animated.webp)
 
-The bar plays these four-second loops when Omarchy motion is on and Qt supports animated WebP. The three website icons also animate. Look for [opening brackets](logo/marks/vampiric-site-animated.webp) on vampiric.dev, a [flying bat behind a pointer](logo/marks/vampiriccloud-site-animated.webp) on vampiric.cloud and [Keep in a browser window](logo/marks/hemocortex-site-animated.webp) on hemocortex.com. The launcher uses the matching [animated SVGs](logo/marks/). Viewers without animation support show the still logo.
+[All 15 logo names](desktop/picker.json) · [Still and animated artwork](logo/marks/)
 
-The [VampiricHQ profile](https://github.com/VampiricHQ) scenes are The Cathedral (Tech), Flight (Web), Terminal (CLI), Skyfall (Cloud) and Sanctum (Hemocortex).
+- **Menu** — Click the top-right logo for the menu, right-click for a terminal or middle-click to switch back. The standard menu returns to its earlier position. Custom widgets stay in place.
+- **[Desktop icons](desktop/README.md)** — 177 app, folder and file symbols, plus 100 status glyphs for 16 supported bar widgets. Reopen apps that cache their icons.
+- **[Cursors](cursor/README.md)** — 36 shapes in nine sizes for Hyprcursor and Xcursor. A local Maplepreneur Noir installation can supply the outlines and click points.
+- **[T3 Code](t3/vampiric.json)** — A dim Observatory background and matching editor, terminal and conversation colours. Switching back restores your earlier selection unless you chose a different T3 theme yourself.
 
-Choose **Wallpapers** for fifteen scenes in landscape and portrait, each with **Still**, **Animated** and **Auto** modes. [Preview all fifteen scenes](motion/README.md).
+The switcher skips the Obsidian, Grok, Grok Bot, browser, boot splash and remote machine helpers for that invocation. Direct `omarchy theme set` calls follow Omarchy’s own integration settings.
 
-| Command | Result |
+## Switch back or remove
+
+| Command | Effect |
 | --- | --- |
-| `vampiric-theme` | Toggle between Vampiric and the theme you came from |
-| `vampiric-theme vampiric` | Enter Vampiric |
-| `vampiric-theme maplepreneur` | Select an existing Maplepreneur installation |
-| `vampiric-theme back` | Return to the saved desktop |
-| `vampiric-theme midnight` | Switch to the snowy castle |
-| `vampiric-theme twilight` | Return to the lakeside castle |
-| `vampiric-theme nightfall` | Choose the Vampiric Cloud scene with bats crossing the full moon |
-| `vampiric-theme nightfall loop` | Play the Nightfall video directly |
-| `vampiric-theme archive` | Choose [The Archive](backgrounds/4-archive.png), the Hemocortex wallpaper |
-| `vampiric-theme hemocortex` | Alias for `vampiric-theme archive` |
-| `vampiric-theme observatory` | Choose [The Observatory](backgrounds/5-observatory.png), the Vampiric Tech wallpaper |
-| `vampiric-theme vampiric-tech` | Alias for `vampiric-theme observatory` |
-| `vampiric-theme keep` | Hemocortex on a dark field. The earlier `skim` and `tidepool` commands still work. |
-| `vampiric-theme vault loop` | Glide between the server racks of [The Vault](backgrounds/10-vault.png) |
-| `vampiric-theme cathedral loop` | Watch the lights of [The Cathedral](backgrounds/11-cathedral.png) ripple across the lake |
-| `vampiric-theme night-shift` | Web, CLI, Tech, Hemocortex and Cloud together |
-| `vampiric-theme stargazer` | The Tech badge above the observatory |
-| `vampiric-theme moonrise loop portrait` | Cloud over Nightfall on a vertical screen |
-| `vampiric-theme twilight still` | Choose a still without an associated video |
-| `vampiric-theme midnight loop` | Select the video directly |
-| `vampiric-theme status` | Show the current scene, desktop, icons, cursor and T3 theme |
+| `vampiric-theme` | Toggle Vampiric and the desktop you came from. |
+| `vampiric-theme back` | Return to the saved desktop. Safe to repeat. |
+| `vampiric-theme maplepreneur` | Select Maplepreneur if installed. |
+| `./install --uninstall` | Return to the previous theme and remove managed integrations. Keep edited files, local history and the published T3 preset. |
 
-Switch to Vampiric before choosing a scene. Each scene accepts `auto`, `still` or `loop`. The default, `auto`, selects the theme PNG with a matching video available under `loops/`. Use `loop` to play the 12-second video directly or `still` for an unpaired image. OWE controls playback, including pausing while the desktop is covered. Each scene also includes a separate 2160 × 3840 portrait framing for a per-monitor renderer. A shared renderer may crop the landscape version.
-
-Click the selected logo at the top right for the Omarchy menu, right-click for a terminal or middle-click to return. The menu returns to its original position on exit. Custom menu widgets stay in place.
-
-![The Vault, a rose window glowing above the server racks](backgrounds/10-vault.png)
-
-## Grok Bot portraits
-
-[<img src="grok-bot/dot.gif" width="80" alt="Dot">](grok-bot/dot.gif) [<img src="grok-bot/coach.png" width="80" alt="Coach">](grok-bot/coach.gif) [<img src="grok-bot/studio.png" width="80" alt="Studio">](grok-bot/studio.gif) [<img src="grok-bot/support.png" width="80" alt="Support">](grok-bot/support.gif)
-
-[Browse all 13 portraits and download the ZIP](https://vampiric.tech/grok-bot/). The [portrait pack](grok-bot/) works with any desktop theme active. Switching themes leaves profile pictures alone.
-
-```sh
-vampiric-theme grok-bot list
-vampiric-theme grok-bot path dot
-vampiric-theme grok-bot path dot gif
-vampiric-theme grok-bot verify
-vampiric-theme grok-bot restore
-vampiric-theme grok-bot prompt
-```
-
-`restore` checks the SHA-256 sums and copies the pack to a fresh folder in Downloads. Pass a new folder as the last argument to choose a different destination. Use `restore --from /path/to/pack` with an unpacked backup containing `SHA256SUMS`. For recovery without installing the theme, run `./bin/vampiric-theme grok-bot restore` from the checkout. The `prompt` command prints instructions you can give an agent.
-
-In Grok Bot, select the profile picture, choose **Upload**, pick the 256 px PNG, leave zoom at minimum and choose **Set avatar**. PNG keeps the app’s activity animations. GIF loops continuously.
-
-To redraw the loops in a fresh folder, run the following commands from the checkout. The verifier needs `rsvg-convert`. It checks the SVG against the still and every GIF frame against the [drawing script](motion/nocturne.py) at both sizes.
-
-```sh
-out=$(mktemp -d)
-uv run --with pillow==13.0.0 motion/nocturne.py "$out"
-uv run --with pillow==13.0.0 motion/verify_portraits.py "$out"
-```
-
-## What changes
-
-The dark Dracula palette uses Night for the canvas, Lilac for structure, Pink for the active action and Cyan for focus. The menu and launcher default to the Vampiric Tech badge. The landscapes use pixel art for window light, clouds and reflections.
-
-![Animated examples of the status icons](desktop/states.gif)
-
-- [Desktop](desktop/README.md) supplies 177 app and file symbols, status artwork and local renderers for supported bar widgets. The installer preserves their controls and leaves unsupported plugins in place. Some applications cache launcher icons until reopened.
-- [Cursor](cursor/README.md) provides 36 shapes in nine sizes with animated wait states. If a compatible Maplepreneur Noir pack is already installed, the local build preserves its exact outlines and hotspots. The standalone pack has original artwork.
-- [T3 Code](t3/vampiric.json) uses a dim view of The Observatory and separate editor, terminal and conversation colours. The hook uses the supported `t3 theme` commands and restores the previous selection on exit. If you choose another T3 theme by hand, it stays selected.
-- The switcher skips Omarchy’s Obsidian, Grok, managed browser, boot splash and remote machine helpers for this invocation. Grok Bot and Obsidian have no Vampiric icon overrides. Use the switcher for those exclusions. A direct `omarchy theme set` follows Omarchy’s own app settings.
-- The previous desktop and T3 selection are local. Maplepreneur, its private settings and any account data are outside this repository.
-
-## Update or remove
-
-Return to your previous desktop before updating. The installer checks existing files for local changes and stops on conflicts.
+To update an existing installation, including one made by the earlier Python installer, run these commands from the checkout. They also rebuild local widget copies after an Omarchy upgrade.
 
 ```sh
 vampiric-theme back
@@ -117,19 +90,69 @@ git pull --ff-only
 ./install
 ```
 
-Run `./install --uninstall` from the checkout to return and remove managed integrations. Edited files, the published T3 preset and local history are retained. For a hook error see `~/.local/state/omarchy/vampiric/transition.log`. After a shell upgrade reinstall to regenerate widget copies from the locally installed plugins.
+The installer reads the existing file inventory. It stops on conflicts and keeps locally edited files. Back up any reported changes before retrying. For a failed switch, check `~/.local/state/omarchy/vampiric/transition.log`.
 
-## Checks and sources
+## Grok Bot portraits
+
+[<img src="grok-bot/dot.gif" width="76" alt="Dot">](grok-bot/dot.gif)
+[<img src="grok-bot/coach.gif" width="76" alt="Coach">](grok-bot/coach.gif)
+[<img src="grok-bot/studio.gif" width="76" alt="Studio">](grok-bot/studio.gif)
+[<img src="grok-bot/support.gif" width="76" alt="Support">](grok-bot/support.gif)
+
+[Browse 13 portraits and download the ZIP](https://vampiric.tech/grok-bot/) · [File guide](grok-bot/README.md)
+
+The portrait pack works with any desktop active. Recovery checks the SHA-256 manifest before copying to a new folder in Downloads, then verifies the copy. It leaves account settings and current avatars alone.
 
 ```sh
-omarchy agent look theme "$PWD"
-omarchy plugin validate "$PWD/logo"
-python3 tests/switch.py
-python3 desktop/test.py
-python3 cursor/test.py
-uv run motion/verify.py
+vampiric-theme grok-bot list
+vampiric-theme grok-bot path dot gif
+vampiric-theme grok-bot verify
+vampiric-theme grok-bot restore
+vampiric-theme grok-bot prompt
 ```
 
-The first three Python tests use isolated settings. Node runs the bar state checks. The motion tests need FFmpeg and ffprobe. The [wallpaper source guide](motion/README.md) covers all nine layers and the animation renderer.
+For a downloaded ZIP, extract it first. From the checkout, you can use the following command without installing the desktop theme. It requires Blood and a destination that does not already exist.
 
-[MIT](LICENSE). See the [desktop credits](desktop/README.md#credits) and [castle artwork notice](artwork/LICENSE). Third-party marks belong to their respective owners.
+```sh
+./bin/vampiric-theme grok-bot restore "./Recovered portraits" --from "$HOME/Downloads/grok-bot"
+```
+
+In Grok Bot, choose the profile picture, select **Upload**, choose a 256 px PNG, keep zoom at minimum and select **Set avatar**. PNG preserves the app’s activity animations. GIF plays a continuous loop. Use the SVG for editing.
+
+## How it works
+
+| Blood package | Responsibility |
+| --- | --- |
+| [runtime](runtime/) | Installation, updates, switching, menu position, T3 recovery and portrait verification |
+| [desktop](desktop/) | Icon generation, widget styling, picker entries and prior settings |
+| [cursor](cursor/) | Drawing, encoding, checking, applying and restoring the cursor pack |
+
+Small shell launchers build the programs and connect them to Omarchy. The bar uses Quickshell QML and its JavaScript state selectors. The installer leaves development tools in the checkout. Some original [artwork renderers](motion/README.md) and independent test harnesses still use Python.
+
+<details>
+<summary>Run the checks or rebuild the portrait art</summary>
+
+Run from the repository root. The desktop tests use Omarchy’s stock widgets and `xmllint`. Node enables the additional bar state checks. The two Python integration tests use temporary homes and simulated desktop services.
+
+```sh
+for package in runtime desktop cursor; do
+  (cd "$package" && blood check && blood test --offline)
+done
+omarchy plugin validate "$PWD/logo"
+omarchy agent look theme "$PWD"
+python3 tests/switch.py
+python3 cursor/test.py
+./motion/verify
+```
+
+To redraw the portraits in a separate folder and compare both sizes against the source, install `uv` and `rsvg-convert`, then run
+
+```sh
+out=$(mktemp -d)
+uv run --with pillow==13.0.0 motion/nocturne.py "$out"
+uv run --with pillow==13.0.0 motion/verify_portraits.py "$out"
+```
+
+</details>
+
+[MIT licence](LICENSE) · [Desktop credits](desktop/README.md#credits) · [Castle artwork](artwork/LICENSE) · [Vampiric HQ](https://github.com/VampiricHQ)
