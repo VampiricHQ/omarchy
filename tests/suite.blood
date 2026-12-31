@@ -1,0 +1,26 @@
+namespace theme_tests
+
+// Some tests consume files from sibling packages. Run the whole suite from
+// the checkout, with the CLI's verdict cache disabled by the caller if needed.
+priv fn step(dir: str, argv: Vec<str>) needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("\n$dir  ·  ${std.text.join(argv, " ")}\n")?
+    let cmd = std.sys.argv_command(argv)
+    cmd.cwd = dir.clone()
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    if std.sys.Process.run_status(cmd)?.status != .Code(0) {
+        fail invalid("Check failed in $dir")
+    }
+}
+
+priv fn suite() needs { std.sys.Process, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let repo = std.sys.Fs.resolve("..")?
+    // motion is a workspace containing the three source renderers and their
+    // libraries. The checker and wide illustrations have independent packages.
+    for pkg in ["runtime", "desktop", "cursor", "tests", "motion", "motion/headers", "motion/checks"] {
+        step("$repo/$pkg", ["blood", "test", "--release", "--offline", "--engine", "native", "--timeout", "180"])?
+    }
+    step("$repo/motion/portraits", ["blood", "run", "--release", "--offline", "--", "verify", "$repo/grok-bot"])?
+    step(repo, ["$repo/motion/verify", "--sources"])?
+    std.sys.Stdio.write_out("\nAll desktop, recovery and artwork checks passed.\n")?
+}

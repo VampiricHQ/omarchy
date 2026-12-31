@@ -1,0 +1,148 @@
+namespace theme_tests
+
+priv fn check_active(h: Home, original: std.json.Value)
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    for scene in ["midnight", "nightfall", "archive", "observatory", "invalid"] {
+        let _ = cli(h, [scene.clone()], false)?
+    }
+    let _ = cli(h, [])?
+    let _ = cli(h, ["vampiric"])?
+    let now = preferences(h.root)?
+    assert now.t3 == "vampiric" && now.icon == "Vampiric"
+    assert now.gtk == "Vampiric-Cursors" && now.live == "Vampiric-Cursors"
+    assert now.session.len() == 3 && now.session.lookup("OTHER") == .Some("keep")
+    for env in ["XCURSOR_THEME", "HYPRCURSOR_THEME"] {
+        assert now.session.lookup(env) == .Some("Vampiric-Cursors")
+    }
+    assert read("${h.current}/icons.name")?.trim() == "vampiric"
+    let themes = "${h.t3}/userdata/themes"
+    assert std.sys.Fs.read("$themes/vampiric.png")? == std.sys.Fs.read("${h.repo}/backgrounds/5-observatory.png")?
+    assert read("$themes/vampiric.json")? == read("${h.repo}/t3/vampiric.json")?
+    let bar = layout(h)?
+    assert field(bar, "left").len() == 1
+    let right = field(bar, "right")
+    let last = right.at(right.len()-1) ?? .Null
+    assert field(last, "id") == .Str("vampiric.logo") && field(last, "custom") == .Bool(true)
+    let source = field(right.at(0) ?? .Null, "source").as_str() ?? ""
+    assert std.sys.Fs.stat(source)?.kind == .File
+    assert (right.at(2) ?? .Null) == (field(original, "right").at(2) ?? .Null)
+    let icons = "${h.cfg}/icons/vampiric"
+    assert read("$icons/t3code.svg")? == read("${h.repo}/logo/mark.svg")?
+    for name in ["vampiric-cli", "vampiric-cloud", "hemocortex", "original-hemocortex-tidepool",
+                 "original-hemocortex-skim", "vampiric-site", "vampiriccloud-site", "hemocortex-site"] {
+        let choice = "${h.state}/vampiric/bar-logo"
+        let initial = read(choice)?
+        let _ = cli(h, ["logo", "launcher", name.clone(), "animated"])?
+        let svg = read("${h.repo}/logo/marks/$name-animated.svg")?
+        for alias in ["t3code", "Vampiric", "omarchy"] { assert read("$icons/$alias.svg")? == svg }
+        assert read(choice)? == initial
+        let clip = "marks/$name-animated.webp"
+        assert std.sys.Fs.read("${h.cfg}/plugins/vampiric.logo/$clip")? == std.sys.Fs.read("${h.repo}/logo/$clip")?
+        for mode in ["animated", "still"] {
+            let _ = cli(h, ["logo", "bar", name.clone(), mode.clone()])?
+            assert read(choice)?.trim() == "$name $mode"
+            assert read("${h.state}/vampiric/launcher-logo")?.trim() == "$name animated"
+        }
+    }
+}
+
+priv fn check_scenes(h: Home, menu: std.json.Value)
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let background = "${h.current}/background"
+    let gallery = "${h.current}/theme/backgrounds"
+    let stills = "${h.runtime}/stills"
+    let scenes: Vec<str> = ["twilight", "midnight", "nightfall", "archive", "observatory", "tidepool",
+                  "night-shift", "stargazer", "moonrise", "vault", "cathedral", "flight",
+                  "terminal", "skyfall", "sanctum"]
+    assert cli(h, ["scenes"])? == std.text.join(scenes, "\n")
+    for i in 0..scenes.len() {
+        let slug = scenes[i]
+        let stem = "${i+1}-$slug"
+        let names: Vec<str> = [slug.clone()]
+        match slug {
+            "archive" => names.push("hemocortex"),
+            "observatory" => names.push("vampiric-tech"),
+            "tidepool" => { names.push("skim"); names.push("keep") },
+            _ => ()
+        }
+        for name in names {
+            let _ = cli(h, [name.clone()])?
+            assert std.sys.Fs.read_link(background)? == "$gallery/$stem.png"
+            for mode in ["loop", "still", "auto"] {
+                let root = if mode == "still" { stills } else { gallery }
+                let filename = if mode == "loop" { "loops/$stem.mp4" } else { "$stem.png" }
+                let _ = cli(h, [name.clone(), mode.clone()])?
+                assert std.sys.Fs.read_link(background)? == "$root/$filename"
+                let _ = cli(h, [name.clone(), mode.clone(), "portrait"])?
+                assert std.sys.Fs.read_link(background)? == "$root/portraits/$filename"
+                for aspect in ["landscape", "portrait"] {
+                    let row = field(menu, "appearance.vampiric.wallpapers.$slug.$aspect-$mode")
+                    assert (field(row, "action").as_str() ?? "").contains("$slug $mode $aspect")
+                }
+            }
+            let _ = cli(h, [name.clone(), "invalid"], false)?
+            let result = cli(h, ["status"])?
+            assert result.contains("Desktop  vampiric") && result.contains("Scene    $stem.png")
+        }
+    }
+}
+
+priv fn check_exit(h: Home, before: Preferences, original: std.json.Value)
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let _ = cli(h, ["toggle"])?
+    assert layout(h)? == original && preferences(h.root)? == before
+    let current = "${h.current}/theme.name"
+    assert read(current)?.trim() == "maplepreneur"
+    assert !std.sys.Fs.exists("${h.root}/.icons/default")?
+    install(h)?
+    let themes = "${h.t3}/userdata/themes"
+    let preset = "$themes/vampiric.json"
+    let saved = read(preset)?
+    std.sys.write_text(preset, "user customisation")?
+    install(h, false)?
+    assert read(preset)? == "user customisation"
+    std.sys.write_text(preset, saved)?
+
+    // A manually selected T3 theme takes precedence over the saved one.
+    let _ = cli(h, ["vampiric"])?
+    let edited = preferences(h.root)?
+    edited.t3 = "ocean"
+    save(h.root, edited)?
+    let _ = cli(h, ["maplepreneur"])?
+    let expected = before.clone()
+    expected.t3 = "ocean"
+    assert preferences(h.root)? == expected
+    std.sys.write_text(current, "other\n")?
+    let _ = cli(h, [])?
+    let _ = cli(h, ["back"])?
+    assert read(current)?.trim() == "other"
+    let _ = cli(h, ["maplepreneur"])?
+
+    // There must be no account or preference changes without a T3 profile.
+    let without = h.clone()
+    without.t3 = "${h.root}/no t3"
+    let _ = cli(without, [])?
+    assert preferences(h.root)?.t3 == "ocean" && !std.sys.Fs.exists(without.t3)?
+    let _ = cli(without, [])?
+    assert !std.sys.Fs.exists(without.t3)?
+
+    let colour = "${h.theme}/colors.toml"
+    std.sys.write_text(colour, "custom palette")?
+    install(h, false)?
+    assert read(colour)? == "custom palette"
+    let _ = cli(h, ["vampiric"])?
+    let _ = run(h, ["${h.repo}/install", "--uninstall"])?
+    assert read("${h.cfg}/extensions/omarchy-menu.jsonc")? == MENU
+    assert layout(h)? == original && preferences(h.root)? == expected
+    assert read(colour)? == "custom palette"
+    for file in ["${h.data}/applications/vampiric-theme.desktop", h.switcher.clone(), h.runtime.clone(),
+                 "${h.theme}/backgrounds", "${h.theme}/grok-bot", "${h.cfg}/icons/vampiric",
+                 "${h.data}/icons/Vampiric-Cursors", "${h.root}/.icons/Vampiric-Cursors"] {
+        assert !std.sys.Fs.exists(file)?
+    }
+    assert std.sys.Fs.stat(preset)?.kind == .File
+    assert read("$themes/maplepreneur-winter.json")? == "preserve"
+    assert std.sys.Fs.list(h.hooks)?.len() == 2
+    for file in ["20-maplepreneur-icons", "theme-bar-logo.hook"] { assert std.sys.Fs.exists("${h.hooks}/$file")? }
+    assert read("${h.cfg}/themes/maplepreneur/backgrounds/original.png")? == "preserve"
+}

@@ -1,0 +1,119 @@
+namespace theme_tests
+
+// Inspect both formats independently of the renderer. unzip validates the
+// deflated members and CRCs while extracting into the test's private home.
+priv fn check_pack(home: str, pack: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let sizes: [u64; 9] = [24, 32, 36, 40, 48, 60, 64, 72, 96]
+    let entries = std.sys.Fs.list("$pack/cursors")?
+    let shapes = 0u64
+    assert entries.len() == 190
+    for entry in entries {
+        let name = entry.name
+        let path = "$pack/cursors/$name"
+        if entry.kind == .Symlink {
+            let target = std.sys.Fs.resolve(path)?
+            assert target.starts_with("$pack/cursors/") && std.sys.Fs.stat(target)?.kind == .File
+            continue
+        }
+        shapes += 1
+        let data = std.sys.Fs.read(path)?
+        let count = if name == "wait" || name == "progress" { 12u64 } else { 1u64 }
+        assert data.len() >= 16 + 12 * count * sizes.len()
+        assert std.bytes.load_u32_le(data, 0) == 0x72756358
+        assert std.bytes.load_u32_le(data, 12).to_u64() == count * sizes.len()
+        let folder = "$home/expanded/$name"
+        std.sys.Fs.make_dir_all(folder)?
+        host(["unzip", "-qq", "$pack/hyprcursors/$name.hlc", "-d", folder.clone()], home)?
+        let meta = read("$folder/meta.hl")?.lines()
+        for other in entries {
+            if other.kind == .Symlink && std.sys.Fs.read_link("$pack/cursors/${other.name}")? == name {
+                assert meta.contains("define_override = ${other.name}")
+            }
+        }
+        for i in 0..sizes.len() {
+            let n = sizes[i]
+            let images = Set.new<str>()
+            for phase in 0..count {
+                let row = 16 + 12 * (i * count + phase)
+                let offset = std.bytes.load_u32_le(data, row + 8).to_u64()
+                assert std.bytes.load_u32_le(data, row + 4).to_u64() == n
+                let end = offset + 36 + 4 * n * n
+                assert end <= data.len()
+                for pos in [16u64, 20u64] { assert std.bytes.load_u32_le(data, offset + pos).to_u64() == n }
+                for pos in [24u64, 28u64] { assert std.bytes.load_u32_le(data, offset + pos).to_u64() < n }
+                let delay = if count == 12 { 84u32 } else { 0u32 }
+                assert std.bytes.load_u32_le(data, offset + 32) == delay
+                let pixels = data.view_of()[offset + 36..end]
+                let opaque = 0u64
+                for j in 0..n * n {
+                    let alpha = pixels[4 * j + 3]
+                    assert alpha == 0 || alpha == 255
+                    if alpha == 255 { opaque += 1 }
+                }
+                assert opaque > 0 && opaque < n * n
+                assert images.insert(std.enc.hex_str(std.crypto.sha256(pixels)))
+                let png = std.sys.Fs.read("$folder/$n-$phase.png")?
+                assert png.len() >= 24 && std.bytes.load_u32_be(png, 0) == 0x89504E47
+                assert std.bytes.load_u32_be(png, 16).to_u64() == n && std.bytes.load_u32_be(png, 20).to_u64() == n
+                let suffix = if count == 12 { ", 84" } else { "" }
+                assert meta.contains("define_size = $n, $n-$phase.png$suffix")
+            }
+        }
+    }
+    assert shapes == 36
+}
+
+test "cursor files, login, previous settings, manual choices and conflicts" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("Vampiric cursor ")?
+        defer std.r#test.TempDir.close(move temp)?
+        let home = temp.path()
+        let h = fixture(home)?
+        let kit = h.build
+        host(["blood", "build", "--offline", "-o", "$kit/vampiric-cursor"], "${h.repo}/cursor")?
+        for file in ["install", "manage", "env.sh", "shapes.txt", "art.txt"] {
+            let _ = std.sys.Fs.copy_file("${h.repo}/cursor/$file", "$kit/$file")?
+        }
+        let session = Map.new<str, str>()
+        session.insert("HYPRCURSOR_THEME", "Old Hyprcursor")
+        session.insert("UNRELATED", "do not store")
+        let saved = Preferences { icon: "Old", gtk: "Old GTK", live: "Old Hyprcursor", t3: "", session }
+        save(home, saved)?
+        let current = "${h.current}/theme.name"
+        std.sys.write_text(current, "vampiric")?
+        let pack = "${h.data}/icons/Vampiric-Cursors"
+        let default_link = "$home/.icons/default"
+        let _ = run(h, ["$kit/vampiric-cursor", "check"], true, kit)?
+        assert !std.sys.Fs.exists("$home/.icons")? && !std.sys.Fs.exists("${h.data}/icons")?
+        let _ = run(h, ["$kit/install"])?
+        check_pack(home, pack)?
+        let _ = run(h, ["$kit/install"])?
+        for _ in 0..2 { let _ = run(h, ["$kit/manage", "on"])? }
+        let active = preferences(home)?
+        assert active.gtk == "Vampiric-Cursors" && active.live == "Vampiric-Cursors"
+        assert std.sys.Fs.read_link(default_link)? == "$pack/fallback"
+        let previous = "${h.state}/vampiric-cursor/previous.json"
+        let old = r#"{"gtk":"'Old GTK'","session":{"HYPRCURSOR_THEME":"Old Hyprcursor","XCURSOR_THEME":null},"legacy":true}"#
+        assert !read(previous)?.contains("UNRELATED")
+        assert decode<std.json.Value>(read(previous)?)? == decode<std.json.Value>(old)?
+        std.sys.write_text(previous, "$old\n")?
+        let _ = run(h, ["sh", "-eu", "-c", r#". ./env.sh; test "$HYPRCURSOR_THEME" = Vampiric-Cursors && test "$XCURSOR_THEME" = Vampiric-Cursors"#], true, kit)?
+        std.sys.write_text(current, "other")?
+        let _ = run(h, ["sh", "-eu", "-c", r#". ./env.sh; test -z "${HYPRCURSOR_THEME:-}${XCURSOR_THEME:-}""#], true, kit)?
+        for _ in 0..2 { let _ = run(h, ["$kit/manage", "off"])? }
+        assert preferences(home)? == saved
+        assert !std.sys.Fs.exists(default_link)?
+        std.sys.Fs.symlink("user-owned", default_link)?
+        let _ = run(h, ["$kit/manage", "on"])?
+        let user = preferences(home)?
+        user.gtk = "Manual selection"
+        save(home, user)?
+        let _ = run(h, ["$kit/manage", "off"])?
+        assert preferences(home)?.gtk == "Manual selection"
+        assert std.sys.Fs.read_link(default_link)? == "user-owned"
+        std.sys.write_text("$pack/index.theme", "edited")?
+        let _ = run(h, ["$kit/vampiric-cursor", "check"], false, kit)?
+        let _ = run(h, ["$kit/install"], false)?
+        assert read("$pack/index.theme")? == "edited"
+    }
+}

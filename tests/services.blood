@@ -1,0 +1,192 @@
+namespace theme_tests
+
+// The same native executable stands in for the desktop services. Each test
+// installs it under several names in a private, otherwise restricted PATH.
+const SKIPPED: [str; 6] = ["obsidian", "grok", "grok-bot", "browser", "splash", "herdr-machines"]
+
+@derive(std.Json, std.Eq)
+struct Preferences {
+    icon: str,
+    gtk: str,
+    live: str,
+    t3: str,
+    session: Map<str, str>,
+}
+
+fn invalid(message: str) -> std.sys.IoError { std.sys.io(.Invalid, message) }
+
+fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read_text(path) catch {
+        std.Malformed { .. } => fail invalid("Expected text at $path"),
+        _ => ?
+    }
+}
+
+fn decode<T: std.Json>(raw: str) -> T fails { std.sys.IoError } {
+    std.json.decode<T>(raw) catch { _ => fail invalid("Invalid JSON: $raw") }
+}
+
+fn preferences(home: str) -> Preferences needs { std.sys.Fs } fails { std.sys.IoError } {
+    decode<Preferences>(read("$home/preferences.json")?)?
+}
+
+fn save(home: str, prefs: Preferences) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text("$home/preferences.json", std.json.encode(prefs))?
+}
+
+fn link(path: str, target: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(target)? { fail invalid("Missing target $target") }
+    if std.sys.Fs.exists(path)? {
+        if std.sys.Fs.stat(path)?.kind != .Symlink { fail invalid("Expected a link at $path") }
+        std.sys.Fs.remove(path)?
+    }
+    std.sys.Fs.symlink(target, path)?
+}
+
+priv fn invoke(program: str, args: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    let output = std.sys.Process.run_status(cmd)?
+    if output.status != .Code(0) { fail invalid("$program failed: ${output.stderr}") }
+}
+
+// Omarchy finishes a switch by running the numbered release hook before the
+// next theme takes control and the Vampiric apply hook last. The native hooks
+// and all six exclusion shims must be used in every direction.
+priv fn set_theme(home: str, theme: str)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    if std.sys.Env.var("OMARCHY_THEME_WAIT") != .Some("1") { fail invalid("Missing wait flag") }
+    let cfg = "$home/.config/omarchy"
+    let current = "$home/.local/state/omarchy/current"
+    std.sys.write_text("$current/theme.name", "$theme\n")?
+    link("$current/theme", "$cfg/themes/$theme")?
+    let still = if theme == "vampiric" { "1-twilight.png" } else { "original.png" }
+    link("$current/background", "$current/theme/backgrounds/$still")?
+    for helper in SKIPPED { invoke("omarchy-theme-set-$helper", [])? }
+    let hooks = Vec.new<str>()
+    for entry in std.sys.Fs.list("$cfg/hooks/theme-set.d")? { hooks.push(entry.name.clone()) }
+    hooks.sort()
+    for hook in hooks { invoke("bash", ["$cfg/hooks/theme-set.d/$hook", theme.clone()])? }
+}
+
+priv fn say(value: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$value\n")?
+}
+
+priv fn service(home: str, name: str, args: Vec<str>)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let cfg = "$home/.config/omarchy"
+    let current = "$home/.local/state/omarchy/current"
+    let data = preferences(home)?
+    let op = args.get(0) ?? ""
+    let key = args.get(2) ?? ""
+    let val = args.get(3) ?? ""
+    let verb = args.get(1) ?? ""
+    match (name, op) {
+        ("omarchy", "plugin") if verb == "validate" => {
+            let plugin = decode<std.json.Value>(read("$key/manifest.json")?)?
+            if (plugin.get("id") ?? .Null) != .Str("vampiric.logo") { fail invalid("Unexpected plugin") }
+        },
+        ("omarchy", "hook") if verb == "install" && key == "theme-set" => {
+            let leaf = std.path.file_name(val) ?? fail invalid("Missing hook")
+            let _ = std.sys.Fs.copy_file(val, "$cfg/hooks/theme-set.d/$leaf")?
+        },
+        ("omarchy-shell", "shell") if verb == "rescanPlugins" => (),
+        ("omarchy-shell", "shell") if verb == "toggle" && key == "omarchy.menu" => {
+            if val != r#"{"menu":"appearance.vampiric"}"# { fail invalid("Bad menu: $val") }
+        },
+        ("omarchy", "icons") if verb == "current" && key == "--id" => say(read("$current/icons.name")?.trim())?,
+        ("omarchy", "icons") if verb == "set" => std.sys.write_text("$current/icons.name", "$key\n")?,
+        ("omarchy", "theme") if verb == "bg" && key == "set" => link("$current/background", val)?,
+        ("omarchy", "theme") if verb == "set" => return set_theme(home, key)?,
+        ("dconf", "read") if verb == "/org/gnome/desktop/interface/icon-theme" => say("'${data.icon}'")?,
+        ("gsettings", "get") if verb == "org.gnome.desktop.interface" => match key {
+            "icon-theme" => say("'${data.icon}'")?,
+            "cursor-theme" => say("'${data.gtk}'")?,
+            "cursor-size" => say("32")?,
+            _ => fail invalid("Unknown preference $key")
+        },
+        ("gsettings", "set") if verb == "org.gnome.desktop.interface" => match key {
+            "icon-theme" => data.icon = val.replace("'", ""),
+            "cursor-theme" => data.gtk = val.replace("'", ""),
+            _ => fail invalid("Unknown preference $key")
+        },
+        ("hyprctl", "setcursor") if key == "32" => data.live = verb.clone(),
+        ("systemctl", "--user") if verb == "show-environment" && key == "--output=json" =>
+            say(std.json.encode(data.session))?,
+        ("systemctl", "--user") if verb == "set-environment" => {
+            let pair = key.split("=")
+            if pair.len() != 2 { fail invalid("Bad setting $key") }
+            data.session.insert(pair[0].clone(), pair[1].clone())
+        },
+        ("systemctl", "--user") if verb == "unset-environment" => { let _ = data.session.remove(key) },
+        ("t3", "theme") if verb == "show" => say("Environment theme: \"${data.t3}\"\nAppearance: dark")?,
+        ("t3", "theme") if verb == "clear" => data.t3 = "",
+        ("t3", "theme") if verb == "set" => {
+            if key.starts_with("/") {
+                if !key.ends_with("/vampiric.json") { fail invalid("Unknown T3 preset") }
+                let root = std.sys.Env.var("T3CODE_HOME") ?? fail invalid("Expected T3CODE_HOME")
+                let _ = std.sys.Fs.copy_file(key, "$root/userdata/themes/vampiric.json")?
+                data.t3 = "vampiric"
+            } else { data.t3 = key.clone() }
+        },
+        ("mock-menu", _) => {
+            let path = "$cfg/shell.json"
+            let raw = read(path)?
+            let layout = decode<std.json.Value>(raw)?.get("bar") ?? .Null
+            let bar = layout.get("layout") ?? .Null
+            let left = bar.get("left") ?? .Null
+            let first = left.at(0) ?? .Null
+            let old = (first.get("id") ?? .Null).as_str() ?? ""
+            if old != "maplepreneur.logo" && old != "omarchy.menu" { fail invalid("Menu not released") }
+            let next = if op == "maplepreneur" { "maplepreneur.logo" } else { "omarchy.menu" }
+            std.sys.write_text(path, raw.replace("\"$old\"", "\"$next\""))?
+        },
+        ("mock-maple", _) => {
+            if read("$current/icons.name")?.trim() == "vampiric" || data.gtk == "Vampiric-Cursors" ||
+               read("$cfg/shell.json")?.contains("vampiric-desktop") { fail invalid("Desktop not released") }
+            let maple = op == "maplepreneur"
+            std.sys.write_text("$current/icons.name", if maple { "maplepreneur\n" } else { "papercraft\n" })?
+            data.icon = if maple { "Maplepreneur" } else { "Adwaita" }
+            data.gtk = if maple { "Maplepreneur-Noir" } else { "Vimix" }
+            data.live = data.gtk.clone()
+        },
+        _ => fail invalid("Unexpected command $name ${std.text.join(args, " ")}")
+    }
+    save(home, data)?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let home = std.sys.Env.var("TEST_HOME") ?? ""
+        if home.is_empty() {
+            let args = std.os.args()
+            if args.len() != 1 || args[0] != "check" {
+                std.sys.Stdio.eprintln("Usage from tests/: blood run --offline -- check")
+                return 2
+            }
+            try { suite()? } catch {
+                std.sys.IoError { kind, path } => {
+                    std.sys.Stdio.eprintln("Suite failed ($kind) $path")
+                    return 1
+                }
+            }
+            return 0
+        }
+        if std.sys.Env.var("HOME") != .Some(home.clone()) { return 2 }
+        try {
+            let argv0 = std.os.argv0_bytes() ?? fail invalid("Missing command")
+            let name = std.path.file_name(argv0.to_str() ?? "") ?? fail invalid("Missing service")
+            service(home, name, std.os.args())?
+            0
+        } catch {
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("Test service failed ($kind) $path")
+                std.sys.write_text("$home/unexpected", path) catch {
+                    _ => std.sys.Stdio.eprintln("Could not record the failed service call")
+                }
+                1
+            }
+        }
+    }
+}

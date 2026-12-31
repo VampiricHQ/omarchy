@@ -21,7 +21,7 @@ cd omarchy
 vampiric-theme
 ```
 
-**Only the last command changes the active desktop.** The [installer](runtime/install.blood) checks for conflicts and writes under your home directory. The artwork ships in the checkout. After installation, the theme runs without the Blood compiler or a Python runtime of its own. If your shell cannot find the command, use `~/.local/bin/vampiric-theme`.
+**Only the last command changes the active desktop.** The [installer](runtime/install.blood) checks for conflicts and writes under your home directory. The artwork ships in the checkout. After installation, the theme runs without a compiler. If your shell cannot find the command, use `~/.local/bin/vampiric-theme`.
 
 Tested with Omarchy 4.6.1. Omarchy Wallpaper Engine (OWE) enables video playback. T3 Code is optional. The desktop keeps your font and the T3 preset falls back to monospace when Dank Mono is unavailable.
 
@@ -82,7 +82,7 @@ The switcher skips the Obsidian, Grok, Grok Bot, browser, boot splash and remote
 | `vampiric-theme maplepreneur` | Select Maplepreneur if installed. |
 | `./install --uninstall` | Return to the previous theme and remove managed integrations. Keep edited files, local history and the published T3 preset. |
 
-To update an existing installation, including one made by the earlier Python installer, run these commands from the checkout. They also rebuild local widget copies after an Omarchy upgrade.
+To update any earlier installation, run these commands from the checkout. They also rebuild local widget copies after an Omarchy upgrade.
 
 ```sh
 vampiric-theme back
@@ -126,32 +126,31 @@ In Grok Bot, choose the profile picture, select **Upload**, choose a 256 px PNG,
 | [runtime](runtime/) | Installation, updates, switching, menu position, T3 recovery and portrait verification |
 | [desktop](desktop/) | Icon generation, widget styling, picker entries and prior settings |
 | [cursor](cursor/) | Drawing, encoding, checking, applying and restoring the cursor pack |
+| [Artwork workspace](motion/README.md) | Render the castle scenes, The Vault and the 13 animated portraits, then verify the exported files |
+| [Integration tests](tests/) | Exercise the installed tools with isolated homes and simulated desktop services |
 
-Small shell launchers build the programs and connect them to Omarchy. The bar uses Quickshell QML and its JavaScript state selectors. The installer leaves development tools in the checkout. Some original [artwork renderers](motion/README.md) and independent test harnesses still use Python.
+The theme, artwork generators and test suite use Blood. No Python installation is required. Small shell launchers build the programs and connect them to Omarchy. The bar uses Quickshell QML and its JavaScript state selectors. The installer leaves development tools in the checkout.
 
 <details>
 <summary>Run the checks or rebuild the portrait art</summary>
 
-Run from the repository root. The desktop tests use Omarchy’s stock widgets and `xmllint`. Node enables the additional bar state checks. The two Python integration tests use temporary homes and simulated desktop services.
+Run from the repository root on Omarchy. For the full suite, install `unzip`, `xmllint` (libxml2), libpng and FFmpeg with ffprobe, librsvg and animated WebP decoding. Node enables the additional bar state checks. These development dependencies are separate from the desktop installer.
 
 ```sh
-for package in runtime desktop cursor; do
-  (cd "$package" && blood check && blood test --offline)
-done
-omarchy plugin validate "$PWD/logo"
-omarchy agent look theme "$PWD"
-python3 tests/switch.py
-python3 cursor/test.py
-./motion/verify
+(cd tests && BLOOD_NO_VERDICT_CACHE=1 blood run --offline -- check)
 ```
 
-To redraw the portraits in a separate folder and compare both sizes against the source, install `uv` and `rsvg-convert`, then run
+For a quicker check of installation, switching, recovery and removal, run `(cd tests && blood test --offline --engine native --timeout 180)`. The tests use disposable homes. Omarchy also provides `omarchy plugin validate "$PWD/logo"` and `omarchy agent look theme "$PWD"` for checking the plugin and previewing the desktop.
+
+To redraw the [portraits](motion/portraits/) in a fresh folder and verify both sizes against their source, run
 
 ```sh
 out=$(mktemp -d)
-uv run --with pillow==13.0.0 motion/nocturne.py "$out"
-uv run --with pillow==13.0.0 motion/verify_portraits.py "$out"
+(cd motion/portraits && blood run --release --offline -- render "$out")
+(cd motion/portraits && blood run --release --offline -- verify "$out")
 ```
+
+Append one or more names, such as `dot coach`, to both commands for a smaller export. See the [wallpaper guide](motion/README.md) for the 4K renderers and source checks.
 
 </details>
 

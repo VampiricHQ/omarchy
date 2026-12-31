@@ -1,0 +1,73 @@
+namespace theme_tests
+
+priv struct Home {
+    root: str, repo: str, cfg: str, state: str, current: str, hooks: str, data: str,
+    runtime: str, theme: str, switcher: str, tools: str, build: str, t3: str,
+}
+
+// Build the subject and the service doubles with the ordinary toolchain.
+// The commands under test get a new environment with no desktop bus, agent
+// sockets, compiler or access to services on the caller's PATH.
+priv fn host(argv: Vec<str>, cwd: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.argv_command(argv)
+    cmd.cwd = cwd.clone()
+    let output = std.sys.Process.run_status(cmd)?
+    if output.status != .Code(0) { fail invalid("${std.text.join(argv, " ")}: ${output.stderr}") }
+}
+
+priv fn fixture(home: str) -> Home needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let repo = std.sys.Fs.resolve("..")?
+    let tools = "$home/mock-bin"
+    let state = "$home/.local/state/omarchy"
+    let cfg = "$home/.config/omarchy"
+    let build = "$home/build"
+    let data = "$home/.local/share"
+    let hooks = "$cfg/hooks/theme-set.d"
+    for folder in [tools.clone(), build.clone(), hooks.clone(), "$state/current"] {
+        std.sys.Fs.make_dir_all(folder)?
+    }
+    host(["blood", "build", "--offline", "-o", "$build/services"], "$repo/tests")?
+    for utility in ["bash", "sh", "env", "cat", "readlink", "dirname"] {
+        link("$tools/$utility", "/usr/bin/$utility")?
+    }
+    for name in ["omarchy", "omarchy-shell", "gsettings", "dconf", "systemctl",
+                 "hyprctl", "t3", "mock-maple", "mock-menu"] {
+        link("$tools/$name", "$build/services")?
+    }
+    // Calling a helper outside bin/local-only must fail the test.
+    for suffix in SKIPPED { link("$tools/omarchy-theme-set-$suffix", "$build/services")? }
+    Home {
+        root: home.clone(), repo, cfg: cfg.clone(), state: state.clone(), current: "$state/current",
+        hooks, data: data.clone(), runtime: "$data/omarchy-vampiric", theme: "$cfg/themes/vampiric",
+        switcher: "$home/.local/bin/vampiric-theme", tools, build, t3: "$home/custom t3"
+    }
+}
+
+priv fn run(h: Home, argv: Vec<str>, ok: bool = true, cwd: str = "") -> str
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.argv_command(argv)
+    cmd.cwd = if cwd.is_empty() { h.root.clone() } else { cwd.clone() }
+    cmd.env = .Some(["HOME=${h.root}", "TEST_HOME=${h.root}", "PATH=${h.tools}",
+                     "T3CODE_HOME=${h.t3}", "XDG_DATA_HOME=${h.data}", "HYPRLAND_INSTANCE_SIGNATURE=test"])
+    cmd.stdout = .Capture
+    cmd.timeout_ns = 60_000_000_000
+    let result = std.sys.Process.run_status(cmd)?
+    let unexpected = "${h.root}/unexpected"
+    if std.sys.Fs.exists(unexpected)? { fail invalid("Unexpected service call: ${read(unexpected)?}") }
+    if (result.status == .Code(0)) != ok {
+        let log = read("${h.state}/vampiric/transition.log") ?? ""
+        fail invalid("${std.text.join(argv, " ")} exited ${result.status}\n${result.stdout}${result.stderr}$log")
+    }
+    result.stdout.trim()
+}
+
+priv fn cli(h: Home, args: Vec<str>, ok: bool = true) -> str
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let argv: Vec<str> = [h.switcher.clone()]
+    argv.append_cloned(args)
+    run(h, argv, ok)?
+}
+
+priv fn install(h: Home, ok: bool = true) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let _ = run(h, ["${h.build}/vampiric-theme", "--install", h.repo.clone()], ok)?
+}

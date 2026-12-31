@@ -29,11 +29,11 @@ If [Maplepreneur Noir](https://github.com/maplepreneur/maplepreneur/tree/main/om
 
 ## Verify the pack
 
-Run the Blood tests for a disposable install and conflict checks. The optional Python integration test independently checks both formats, login, mocked desktop switching and restoration. Python is only used for this test.
+Run from the repository root. The first command checks a disposable installation and conflicts. The [independent integration test](../tests/cursor_tests.blood) uses `unzip` to validate each Hyprcursor archive, reads the Xcursor frames, and checks login, repeated switches, restoration and manual overrides in a temporary home.
 
 ```sh
 (cd cursor && blood test --engine native --offline)
-python3 cursor/test.py
+(cd tests && blood test --offline --engine native -k "cursor files")
 ```
 
 To rebuild the standalone preview with Cairo and a local copy of Dank Mono, run the following from the repository root. The preview tool accepts a final frame number from 0 to 11. The font software is excluded.
