@@ -8,7 +8,11 @@ The Archive comes from [Hemocortex](https://hemocortex.com/brand/). A stained-gl
 
 The Observatory comes from [Vampiric Tech](https://vampiric.tech/brand/). Bats pass the telescope as a meteor streaks across the sky and starlight ripples on the lake. With Vampiric active, run `vampiric-theme observatory loop` for the video or `vampiric-theme observatory still` for the image.
 
-In Skim, the [Hemocortex ring](../logo/marks/hemocortex-animated.webp) scans the drop from bottom to top. Three rows of lights appear, then fade as the ring returns. Choose `vampiric-theme skim` or use the existing `tidepool` alias. Night Shift repeats the animation in the fourth mark. Watch the second mark for the [Vamp CLI wink and bite](../logo/marks/vampiric-cli-animated.webp) and the last for the [Cloud bat in flight](../logo/marks/vampiric-cloud-animated.webp). Stargazer places the Vampiric Tech badge over the observatory. In Moonrise, the same bat flaps and glides inside the Cloud cutout above Nightfall. Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
+In Keep, the blood drop falls and the castle lights up in the [Beacon animation](../logo/marks/hemocortex-animated.webp). Choose `vampiric-theme keep` or use the existing `skim` and `tidepool` aliases. Night Shift repeats the animation in the fourth mark. Watch the second mark for the [Vamp CLI wink and bite](../logo/marks/vampiric-cli-animated.webp) and the last for the [Cloud bat in flight](../logo/marks/vampiric-cloud-animated.webp). Stargazer places the Vampiric Tech badge over the observatory. In Moonrise, the same bat flaps and glides inside the Cloud cutout above Nightfall.
+
+In The Vault, a camera moves down the aisle of a Gothic server hall and returns. Rack lights blink under pointed arches. The Keep mark lights up inside the rose window and the stained glass reflects on the floor. Choose `vampiric-theme vault loop` for the video, `vampiric-theme vault still` for the image or append `portrait` for a vertical screen.
+
+Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 
 | Scene | Desktop | Portrait |
 | --- | --- | --- |
@@ -17,10 +21,11 @@ In Skim, the [Hemocortex ring](../logo/marks/hemocortex-animated.webp) scans the
 | Nightfall | [Still](../backgrounds/3-nightfall.png) · [Motion](../backgrounds/loops/3-nightfall.mp4) | [Still](../backgrounds/portraits/3-nightfall.png) · [Motion](../backgrounds/portraits/loops/3-nightfall.mp4) |
 | The Archive | [Still](../backgrounds/4-archive.png) · [Motion](../backgrounds/loops/4-archive.mp4) | [Still](../backgrounds/portraits/4-archive.png) · [Motion](../backgrounds/portraits/loops/4-archive.mp4) |
 | The Observatory | [Still](../backgrounds/5-observatory.png) · [Motion](../backgrounds/loops/5-observatory.mp4) | [Still](../backgrounds/portraits/5-observatory.png) · [Motion](../backgrounds/portraits/loops/5-observatory.mp4) |
-| Skim | [Still](../backgrounds/6-tidepool.png) · [Motion](../backgrounds/loops/6-tidepool.mp4) | [Still](../backgrounds/portraits/6-tidepool.png) · [Motion](../backgrounds/portraits/loops/6-tidepool.mp4) |
+| Keep | [Still](../backgrounds/6-tidepool.png) · [Motion](../backgrounds/loops/6-tidepool.mp4) | [Still](../backgrounds/portraits/6-tidepool.png) · [Motion](../backgrounds/portraits/loops/6-tidepool.mp4) |
 | Night Shift | [Still](../backgrounds/7-night-shift.png) · [Motion](../backgrounds/loops/7-night-shift.mp4) | [Still](../backgrounds/portraits/7-night-shift.png) · [Motion](../backgrounds/portraits/loops/7-night-shift.mp4) |
 | Stargazer | [Still](../backgrounds/8-stargazer.png) · [Motion](../backgrounds/loops/8-stargazer.mp4) | [Still](../backgrounds/portraits/8-stargazer.png) · [Motion](../backgrounds/portraits/loops/8-stargazer.mp4) |
 | Moonrise | [Still](../backgrounds/9-moonrise.png) · [Motion](../backgrounds/loops/9-moonrise.mp4) | [Still](../backgrounds/portraits/9-moonrise.png) · [Motion](../backgrounds/portraits/loops/9-moonrise.mp4) |
+| The Vault | [Still](../backgrounds/10-vault.png) · [Motion](../backgrounds/loops/10-vault.mp4) | [Still](../backgrounds/portraits/10-vault.png) · [Motion](../backgrounds/portraits/loops/10-vault.mp4) |
 
 ![The castle, the reflection of bridge lanterns on the lake and bats against a pink sky](../backgrounds/1-twilight.png)
 
@@ -34,17 +39,18 @@ All videos run for 12 seconds at 24 fps without sound. The landscape files are 3
 
 ## Rebuild and check
 
-The local renderer builds Twilight and Midnight from layers. The remaining seven scenes ship as finished artwork. To refresh The Observatory, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above, using the `5-observatory` filename stem.
+The local renderer builds Twilight and Midnight from layers. [The Vault renderer](vault.py) projects the architecture, racks and lanterns in perspective for each frame. It uses the animated Hemocortex bar icon as the stained glass centrepiece. The remaining seven scenes ship as finished artwork. To refresh The Observatory, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above, using the `5-observatory` filename stem.
 
 Run these commands from the repository root with [uv](https://docs.astral.sh/uv/), FFmpeg with libx264 and ffprobe. Python dependencies are declared in each script. The example writes to a temporary folder and leaves the installed artwork intact.
 
 ```sh
 out=$(mktemp -d)
 uv run motion/render.py --output "$out"
+uv run motion/vault.py --output "$out"
 uv run motion/verify.py "$out"
 ```
 
-To check all shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight and Midnight against their source frames, checks all six four-second bar animations and tracks the Hemocortex scan, the historical Tidepool drop, the Cloud wingbeats and the opening brackets of vampiric.dev. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
+To check all shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight, Midnight and The Vault against their source frames and tests the camera movement in The Vault. It checks all eight four-second bar animations and tracks the Hemocortex beacons, the historical Skim scan and Tidepool drop, the Cloud wingbeats and the opening brackets of vampiric.dev. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
 
 ## Artwork
 

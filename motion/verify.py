@@ -14,6 +14,7 @@ from PIL import Image, ImageSequence
 
 sys.dont_write_bytecode = True
 from render import BASE, FPS, FRAMES, NAMES, PIXEL, ZOOM, animate, view
+from vault import NAME as VAULT, Hall, beacon
 
 
 def verify_mark(name):
@@ -44,6 +45,15 @@ def verify_mark(name):
                 heights = [np.where(wing)[0].mean() for wing in openings if wing.any()]
                 assert np.ptp(heights) > 10, "Missing wingbeat in the Cloud cutout"
         if name == "hemocortex":
+            # A WebP can pack several held frames into a single pose.
+            assert len(beacon()) == FPS * 4
+            towers = rgba[:, 74, (36, 92)]
+            on = (towers[:, :, 1] > 215) & (towers[:, :, 3] > 215)
+            assert not on[[0, -1]].any() and on.all(axis=1).any()
+            assert on[:, 0].argmax() < on[:, 1].argmax(), "Expected left beacon first"
+            tip = (rgba[:, 75:, 64, 3] > 128).argmax(axis=1)
+            assert np.ptp(tip) > 15, "Missing blood drop movement"
+        if name == "original-hemocortex-skim":
             assert len(frames) == 96, "Expected 24 Hemocortex frames per second"
             # The tilted ring reveals pairs of cyan lights from bottom to top.
             # Check that each layer stays lit, then clears for the next scan.
@@ -94,7 +104,20 @@ def verify(root, name, portrait, first=None):
     assert float(video["duration"]) == FRAMES / FPS
     poster = Image.open(root / f"{name}.png")
     assert poster.size == size and poster.mode == "RGB"
-    if first is None:
+    if name == VAULT:
+        hall = Hall(0, portrait)
+        opening = hall.compose()
+        assert opening.tobytes() == Hall(FRAMES, portrait).compose().tobytes()
+        assert opening.resize(size, PIXEL).tobytes() == poster.tobytes()
+        approach = Hall(FRAMES // 2, portrait)
+
+        # A camera dolly gives nearby cabinets greater parallax than the rose window.
+        def displacement(depth):
+            return approach.xy(3, 3, depth)[0] - hall.xy(3, 3, depth)[0]
+
+        assert displacement(9) > 3 * displacement(24) > 0
+        expected = opening
+    elif first is None:
         # Finished artwork. Compare the decoded video with its supplied still.
         expected = poster.resize((size[0] // 4, size[1] // 4), PIXEL)
     else:
@@ -147,19 +170,26 @@ def verify(root, name, portrait, first=None):
 
 if __name__ == "__main__":
     location = Path(sys.argv[1]) if len(sys.argv) == 2 else BASE / "backgrounds"
-    if location.resolve() == BASE / "backgrounds":
-        for mark in ("vampiric-cli", "vampiric-cloud", "hemocortex", "original-hemocortex-tidepool",
-                     "vampiric-site", "vampiriccloud-site"):
+    shipped = location.resolve() == BASE / "backgrounds"
+    other = ("3-nightfall", "4-archive", "5-observatory", "6-tidepool",
+             "7-night-shift", "8-stargazer", "9-moonrise", VAULT)
+    assert any((location / f"{name}.png").exists() for name in (*NAMES, *other)), (
+        f"No recognised posters in {location}"
+    )
+    if shipped:
+        for mark in ("vampiric-cli", "vampiric-cloud", "hemocortex", "original-hemocortex-tidepool", "original-hemocortex-skim",
+                     "vampiric-site", "vampiriccloud-site", "hemocortex-site"):
             verify_mark(mark)
     for index, name in enumerate(NAMES):
+        if not shipped and not (location / f"{name}.png").exists():
+            continue
         frame_at = animate(bool(index))
         poster = frame_at(0)
         assert poster.tobytes() == frame_at(FRAMES).tobytes()
         verify(location, name, False, poster)
         verify(location / "portraits", name, True, poster)
-    # Temporary outputs of render.py contain only the two layered scenes.
-    for name in ("3-nightfall", "4-archive", "5-observatory", "6-tidepool",
-                 "7-night-shift", "8-stargazer", "9-moonrise"):
-        if location.resolve() == BASE / "backgrounds" or (location / f"{name}.png").exists():
+    # Each renderer can also target a separate temporary directory.
+    for name in other:
+        if shipped or (location / f"{name}.png").exists():
             verify(location, name, False)
             verify(location / "portraits", name, True)

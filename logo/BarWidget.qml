@@ -20,8 +20,8 @@ BarWidget {
                                     ? choice.split(" ")[0] : "vampiric-tech"
   readonly property bool animateMark: choice.endsWith(" animated") && Style.duration(100) > 0
   readonly property bool hasClip: [
-    "vampiric-cli", "vampiric-cloud", "hemocortex", "original-hemocortex-tidepool",
-    "vampiric-site", "vampiriccloud-site"
+    "vampiric-cli", "vampiric-cloud", "hemocortex", "original-hemocortex-tidepool", "original-hemocortex-skim",
+    "vampiric-site", "vampiriccloud-site", "hemocortex-site"
   ].includes(markName)
   readonly property bool playClip: hasClip && animateMark && visible
 

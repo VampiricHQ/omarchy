@@ -338,20 +338,23 @@ def view(scene, midnight, portrait):
     return Image.fromarray(np.rint(a + (tint - a) * shade[:, :, None]).astype(np.uint8))
 
 
-def encode(path, portrait):
+def encode(path, portrait, crf=16, raw_size=None):
     size = ZOOM[::-1] if portrait else ZOOM
+    # Binary PPM headers can also occur in the pixel data of complex scenes.
+    # Accept fixed-size frames so these scenes can bypass the PPM parser.
+    source = ["-f", "image2pipe", "-c:v", "ppm"]
+    if raw_size is not None:
+        source = ["-f", "rawvideo", "-pixel_format", "rgb24",
+                  "-video_size", f"{raw_size[0]}x{raw_size[1]}"]
     return subprocess.Popen(
         [
             "ffmpeg",
             "-loglevel",
             "error",
             "-y",
-            "-f",
-            "image2pipe",
+            *source,
             "-framerate",
             str(FPS),
-            "-c:v",
-            "ppm",
             "-i",
             "pipe:0",
             "-an",
@@ -370,7 +373,7 @@ def encode(path, portrait):
             "-threads",
             "6",
             "-crf",
-            "16",
+            str(crf),
             "-movflags",
             "+faststart",
             str(path),

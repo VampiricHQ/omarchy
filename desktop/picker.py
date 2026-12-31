@@ -17,18 +17,20 @@ MARKS = {
     "hemocortex": "Hemocortex",
     "vampiric-site": "vampiric.dev",
     "vampiriccloud-site": "vampiric.cloud",
+    "hemocortex-site": "hemocortex.com",
     "original-vampiric": "Original Web",
     "original-vampiric-tech": "Original Tech",
     "original-vampiric-cloud": "Original Cloud",
     "original-vampiric-cloud-sky": "Original Cloud · Sky",
     "original-hemocortex": "Original Hemocortex",
     "original-hemocortex-tidepool": "Original Hemocortex · Tidepool",
+    "original-hemocortex-skim": "Original Hemocortex · Skim",
 }
 SCENES = {
     "twilight": "Twilight", "midnight": "Midnight", "nightfall": "Nightfall",
     "archive": "The Archive", "observatory": "The Observatory",
-    "tidepool": "Skim", "night-shift": "Night Shift",
-    "stargazer": "Stargazer", "moonrise": "Moonrise",
+    "tidepool": "Keep", "night-shift": "Night Shift",
+    "stargazer": "Stargazer", "moonrise": "Moonrise", "vault": "The Vault",
 }
 
 
