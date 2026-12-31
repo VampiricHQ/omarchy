@@ -74,7 +74,7 @@ priv fn check_install(h: Home) needs { std.sys.Fs, std.sys.Process } fails { std
     assert std.sys.Fs.stat(h.switcher)?.kind == .Symlink
     let command = std.sys.Fs.resolve(h.switcher)?
     assert std.bytes.load_u32_be(std.sys.Fs.read(command)?, 0) == 0x7f454c46
-    assert cli(h, ["scenes"])?.lines().len() == 15
+    assert cli(h, ["scenes"])?.lines().len() == 17
 
     // Upgrade from the original on-disk inventory. Forget both old helpers,
     // but only remove the one that hasn't been edited by the user.
@@ -128,7 +128,8 @@ priv fn check_picker(h: Home) -> std.json.Value
     }
     let menu = decode<std.json.Value>(raw.replace(",}", "}"))?
     assert field(field(menu, "appearance.maplepreneur"), "label") == .Str("Maplepreneur")
-    for (slug, label) in [("tidepool", "Keep"), ("vault", "The Vault"), ("cathedral", "The Cathedral")] {
+    for (slug, label) in [("tidepool", "Keep"), ("vault", "The Vault"), ("cathedral", "The Cathedral"),
+                          ("nightliner", "Nightliner"), ("grimoire", "Grimoire")] {
         assert field(field(menu, "appearance.vampiric.wallpapers.$slug"), "label") == .Str(label.clone())
     }
     let marks = ["vampiric-web", "vampiric-tech", "vampiric-cli", "hemocortex", "vampiric-cloud",

@@ -53,7 +53,7 @@ priv fn check_scenes(h: Home, menu: std.json.Value)
     let stills = "${h.runtime}/stills"
     let scenes: Vec<str> = ["twilight", "midnight", "nightfall", "archive", "observatory", "tidepool",
                   "night-shift", "stargazer", "moonrise", "vault", "cathedral", "flight",
-                  "terminal", "skyfall", "sanctum"]
+                  "terminal", "skyfall", "sanctum", "nightliner", "grimoire"]
     assert cli(h, ["scenes"])? == std.text.join(scenes, "\n")
     for i in 0..scenes.len() {
         let slug = scenes[i]

@@ -1,9 +1,10 @@
 namespace motion_checks
 
-const SCENES: [str; 15] = [
+const SCENES: [str; 17] = [
     "1-twilight", "2-midnight", "3-nightfall", "4-archive", "5-observatory",
     "6-tidepool", "7-night-shift", "8-stargazer", "9-moonrise", "10-vault",
     "11-cathedral", "12-flight", "13-terminal", "14-skyfall", "15-sanctum",
+    "16-nightliner", "17-grimoire",
 ]
 
 fn invalid(path: str, reason: str) -> std.sys.IoError {

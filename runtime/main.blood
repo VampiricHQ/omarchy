@@ -5,7 +5,8 @@ priv const HELP: str = "vampiric-theme [toggle|vampiric|maplepreneur|back|picker
 priv fn scenes() -> Vec<str> {
     ["twilight", "midnight", "nightfall", "archive", "observatory",
      "tidepool", "night-shift", "stargazer", "moonrise", "vault",
-     "cathedral", "flight", "terminal", "skyfall", "sanctum"]
+     "cathedral", "flight", "terminal", "skyfall", "sanctum",
+     "nightliner", "grimoire"]
 }
 
 priv fn wallpaper(root: str, current: str, args: Vec<str>) -> str fails { std.sys.IoError } {

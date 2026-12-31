@@ -14,6 +14,8 @@ In The Vault, a camera moves down the aisle of a Gothic server hall and returns.
 
 In Flight, two groups of bats bank across the moon above moving reflections. Skyfall follows eight cascades from the island to the clouds. In Sanctum, cyan, mint, pink and lilac status lights blink independently on 32 server racks and reflect on the stone floor.
 
+In Nightliner, the [Vampiric Web](https://vampiric.dev/) header, lanterns drift past a clock tower and a gold and lilac airship. Look for the folded V between a four-pointed cyan star and a pink drop. In Grimoire, a faceted ruby drop rises above an open spellbook in a candlelit library.
+
 Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 
 | Scene | Desktop | Portrait |
@@ -33,6 +35,8 @@ Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 | Terminal | [Still](../backgrounds/13-terminal.png) · [Motion](../backgrounds/loops/13-terminal.mp4) | [Still](../backgrounds/portraits/13-terminal.png) · [Motion](../backgrounds/portraits/loops/13-terminal.mp4) |
 | Skyfall | [Still](../backgrounds/14-skyfall.png) · [Motion](../backgrounds/loops/14-skyfall.mp4) | [Still](../backgrounds/portraits/14-skyfall.png) · [Motion](../backgrounds/portraits/loops/14-skyfall.mp4) |
 | Sanctum | [Still](../backgrounds/15-sanctum.png) · [Motion](../backgrounds/loops/15-sanctum.mp4) | [Still](../backgrounds/portraits/15-sanctum.png) · [Motion](../backgrounds/portraits/loops/15-sanctum.mp4) |
+| Nightliner | [Still](../backgrounds/16-nightliner.png) · [Motion](../backgrounds/loops/16-nightliner.mp4) | [Still](../backgrounds/portraits/16-nightliner.png) · [Motion](../backgrounds/portraits/loops/16-nightliner.mp4) |
+| Grimoire | [Still](../backgrounds/17-grimoire.png) · [Motion](../backgrounds/loops/17-grimoire.mp4) | [Still](../backgrounds/portraits/17-grimoire.png) · [Motion](../backgrounds/portraits/loops/17-grimoire.mp4) |
 
 ![The castle, the reflection of bridge lanterns on the lake and bats against a pink sky](../backgrounds/1-twilight.png)
 
@@ -95,7 +99,7 @@ For a subset, append names such as `dot studio` to both commands. To check the p
 
 ## Artwork
 
-The other eight scenes ship as finished artwork. To refresh The Cathedral, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above using the `11-cathedral` filename stem.
+The remaining scenes, including Nightliner and Grimoire, ship as finished artwork. To refresh The Cathedral, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above using the `11-cathedral` filename stem.
 
 The Vault includes drawing and sampling algorithms adapted from [Pillow](vault/LICENSE-Pillow), [NumPy](vault/LICENSE-NumPy) and [PCG](vault/LICENSE-PCG). The Blood implementations run locally without those packages.
 

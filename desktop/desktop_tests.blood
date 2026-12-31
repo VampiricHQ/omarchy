@@ -91,8 +91,10 @@ test "desktop install, activate, restore, preserve edits, and uninstall" {
         desktop_command(home, here, "menu install", true)?
         assert read(menu_path)? == installed_menu
         let entries = parse_menu(installed_menu)?
-        assert entries.len() == 199
+        assert entries.len() == 213
         assert entries.contains("appearance.vampiric.wallpapers.sanctum.portrait-loop")
+        assert entries.contains("appearance.vampiric.wallpapers.nightliner.landscape-loop")
+        assert entries.contains("appearance.vampiric.wallpapers.grimoire.portrait-still")
         assert field(entries.get("appearance.vampiric") ?? .Null, "label") == .Str("Night,}")
         let changed_menu = installed_menu.replace("Top bar logo", "My preferred logo")
         std.sys.write_text(menu_path, changed_menu)?

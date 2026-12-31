@@ -1,10 +1,14 @@
 # Vampiric for Omarchy
 
-Watch the rose window light up across the lake, follow bats over a moonlit viaduct or settle into a candlelit terminal. Vampiric pairs 15 animated 4K scenes with a dark lilac palette, responsive bar icons and a matching cursor. One command takes you back to your previous desktop.
+Drift past the clock tower aboard Nightliner, watch a ruby rise from the pages of Grimoire or follow bats over a moonlit viaduct in Flight. Vampiric pairs 17 animated 4K scenes with a dark lilac palette, responsive bar icons and a matching cursor. One command takes you back to your previous desktop.
 
-**[Try all 15 scenes on Vampiric.tech](https://vampiric.tech/omarchy/)** · [Install](#install) · [Switch back](#switch-back-or-remove) · [Grok Bot portraits](#grok-bot-portraits)
+**[Preview the scenes on Vampiric.tech](https://vampiric.tech/omarchy/)** · [Install](#install) · [Switch back](#switch-back-or-remove) · [Grok Bot portraits](#grok-bot-portraits)
 
 [![The Cathedral reflected in a moonlit lake](docs/previews/cathedral.webp)](https://vampiric.tech/omarchy/)
+
+| [Nightliner](backgrounds/loops/16-nightliner.mp4) | [Grimoire](backgrounds/loops/17-grimoire.mp4) |
+| --- | --- |
+| [![A gold and lilac airship beside a moonlit clock tower](docs/previews/nightliner.webp)](backgrounds/16-nightliner.png) | [![A faceted ruby drop floating above an open spellbook](docs/previews/grimoire.webp)](backgrounds/17-grimoire.png) |
 
 | [Flight](backgrounds/loops/12-flight.mp4) | [Terminal](backgrounds/loops/13-terminal.mp4) | [Skyfall](backgrounds/loops/14-skyfall.mp4) | [Sanctum](backgrounds/loops/15-sanctum.mp4) |
 | --- | --- | --- | --- |
@@ -31,9 +35,9 @@ Open **Appearance → Vampiric Theme → Wallpapers** or search for **Vampiric T
 
 ```sh
 vampiric-theme vampiric
-vampiric-theme cathedral loop
+vampiric-theme nightliner loop
 vampiric-theme terminal still
-vampiric-theme skyfall loop portrait
+vampiric-theme grimoire loop portrait
 vampiric-theme scenes
 ```
 
@@ -45,7 +49,7 @@ Each scene has a **3840 × 2160** landscape and a separate **2160 × 3840** port
 | `still` | Selects the image alone, even when motion is enabled. |
 | `loop` | Selects the MP4 directly. Append `portrait` for a vertical screen. |
 
-[Browse all 30 stills and their loops](motion/README.md). The picker calls `tidepool` **Keep**. Both `keep` and `skim` still work. Use `hemocortex` for The Archive and `vampiric-tech` for The Observatory.
+[Browse all 34 stills and their loops](motion/README.md). The picker calls `tidepool` **Keep**. Both `keep` and `skim` still work. Use `hemocortex` for The Archive and `vampiric-tech` for The Observatory.
 
 ## Make it yours
 
