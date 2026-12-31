@@ -1,0 +1,139 @@
+namespace app_headers
+
+const NAMES: [str; 4] = ["12-flight", "13-terminal", "14-skyfall", "15-sanctum"]
+
+fn scene_for(name: str) -> (Scene, u64, u64) fails { std.sys.IoError } {
+    // Left edges of the landscape and portrait crops on the 2172 x 724 plate.
+    match name {
+        "12-flight" => (.Flight, 814, 1450),
+        "13-terminal" => (.Terminal, 690, 1135),
+        "14-skyfall" => (.Skyfall, 782, 1270),
+        "15-sanctum" => (.Sanctum, 837, 1277),
+        _ => fail std.sys.io(.Invalid, "Unknown header $name"),
+    }
+}
+
+fn read_plate(name: str) -> Vec<u8> needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = ["-loglevel", "error", "-nostdin", "-i", "$name.png", "-frames:v", "1",
+                "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+    let len = WIDTH * HEIGHT * 3
+    let output = std.sys.run_bytes(cmd, len + 1024)?
+    if output.status != (std.sys.Exit.Code { code: 0 }) || output.truncated || output.stdout.len() != len {
+        fail std.sys.io(.Invalid, "Expected a 2172 x 724 PNG at $name.png")
+    }
+    output.stdout
+}
+
+priv fn encoder() -> std.sys.Command {
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = ["-n", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                "-s", "${WIDTH}x$HEIGHT", "-r", "24", "-i", "pipe:0"]
+    cmd
+}
+
+priv fn encode(cmd: std.sys.Command, plate: [u8], selected: [Light], first: u64, count: u64)
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let pixels = plate.to_vec()
+    let child = std.sys.spawn_stdin(cmd)?
+    try {
+        for i in first..first + count {
+            expose(plate, selected, i, mut pixels.view_of_mut())
+            child.write_all(pixels)?
+        }
+    } catch {
+        e => {
+            std.sys.PipeChild.abort(move child)
+            fail e
+        },
+    }
+    let out = std.sys.PipeChild.close(move child)?
+    if out.status != (std.sys.Exit.Code { code: 0 }) {
+        fail std.sys.io(.Invalid, "ffmpeg failed. ${out.stderr}")
+    }
+}
+
+priv fn render(name: str, root: str, frame: Option<u64>)
+    needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let (scene, left, phone) = scene_for(name)?
+    let plate = read_plate(name)?
+    let selected = lights(scene, plate)
+    let video = encoder()
+    for portrait in [false, true] {
+        let dir = if portrait { "$root/portraits" } else { "$root" }
+        let crop = if portrait { "405:720:$phone:0,scale=2160:3840" } else { "1280:720:$left:0,scale=3840:2160" }
+        let filter = "crop=$crop:flags=bicubic"
+        let still = encoder()
+        let args: Vec<str> = ["-vf", filter.clone(), "-frames:v", "1", "$dir/$name.png"]
+        still.args.append_cloned(args)
+        encode(still, plate, selected, frame ?? 0, 1)?
+        std.sys.Stdio.write_out("$dir/$name.png\n")?
+        if frame.is_some() { continue }
+        std.sys.Fs.make_dir_all("$dir/loops")?
+        let args: Vec<str> = [
+            "-map", "0:v", "-vf", "$filter:out_color_matrix=bt709,format=yuv420p,setsar=1",
+            "-c:v", "libx264", "-threads", "4", "-colorspace", "bt709", "-color_primaries", "bt709",
+            "-color_trc", "bt709", "-preset", "veryfast", "-crf", "17", "-movflags", "+faststart",
+            "$dir/loops/$name.mp4",
+        ]
+        video.args.append_cloned(args)
+    }
+    if frame.is_none() {
+        encode(video, plate, selected, 0, FRAMES)?
+        std.sys.Stdio.write_out("Wrote both $name loops.\n")?
+    }
+}
+
+priv const USAGE: str = "blood run --release --offline -- --output DIR [--frame 0..287] [SCENE ...]"
+
+priv fn run(args: [str]) needs { std.sys.Process, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        std.sys.Stdio.write_out("$USAGE\nScenes are 12-flight, 13-terminal, 14-skyfall and 15-sanctum.\n")?
+        std.sys.Stdio.write_out("Omit scene names for all four. Use --frame for PNGs only.\n")?
+        return
+    }
+    if args.len() < 2 || args[0] != "--output" || args[1].is_empty() || args[1].starts_with("--") {
+        fail std.sys.io(.Invalid, USAGE)
+    }
+    let frame: Option<u64> = .None
+    let start: u64 = 2
+    if args.len() > 2 && args[2] == "--frame" {
+        let number = if args.len() < 4 { FRAMES } else { std.num.parse_u64(args[3]) ?? FRAMES }
+        if number >= FRAMES { fail std.sys.io(.Invalid, "Frame must be between 0 and 287") }
+        frame = .Some(number)
+        start = 4
+    }
+    let names: [str] = if args.len() == start { NAMES } else { args[start..] }
+    for i in 0..names.len() {
+        let _ = scene_for(names[i])?
+        for earlier in names[..i] {
+            if earlier == names[i] { fail std.sys.io(.Invalid, "Duplicate scene $earlier") }
+        }
+    }
+    std.sys.Fs.make_dir_all(args[1])?
+    let root = std.sys.Fs.resolve(args[1])?
+    for name in names {
+        for dir in [root.clone(), "$root/portraits"] {
+            if std.sys.Fs.exists("$dir/$name.png")? ||
+               (frame.is_none() && std.sys.Fs.exists("$dir/loops/$name.mp4")?) {
+                fail std.sys.io(.Exists, "Choose a fresh output folder. Found existing $name files in $dir")
+            }
+        }
+    }
+    std.sys.Fs.make_dir_all("$root/portraits")?
+    for name in names { render(name, root, frame)? }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            run(std.os.args())?
+            0
+        } catch {
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("$path (${kind.message()})")
+                1
+            },
+        }
+    }
+}

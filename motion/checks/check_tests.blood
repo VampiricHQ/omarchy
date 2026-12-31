@@ -1,0 +1,45 @@
+namespace motion_checks
+
+test "RGB differences use signed deltas and ignore hidden colour in a WebP seam" {
+    assert difference([0, 100, 255], [255, 100, 0]) == 170.0
+    let a = Vec.filled<u8>(65536, 0)
+    let b = a.clone()
+    b[0] = 255
+    assert visible(a) == visible(b)
+    b[3] = 255
+    assert visible(a) != visible(b)
+}
+
+test "WebP timing rejects a finite loop, a wrong hold and truncated frame data" {
+    let raw = std.bytes.Bytes.new()
+    raw.push_str("RIFF")
+    raw.push_u32_le(618)
+    raw.push_str("WEBPANIM")
+    raw.push_u32_le(6)
+    raw.push_u32_le(0)
+    raw.push_u16_le(0)
+    for _ in 0..25 {
+        raw.push_str("ANMF")
+        raw.push_u32_le(16)
+        raw.push_u64_le(0)
+        raw.push_u32_le(0)
+        raw.push_u32_le(160)
+    }
+    let sample = raw.into_vec()
+    assert frame_count(sample, "test")? == 25
+    sample[24] = 1
+    assert (try frame_count(sample, "test")).is_err()
+    sample[24] = 0
+    sample[46] = 159
+    assert (try frame_count(sample, "test")).is_err()
+    sample[46] = 160
+    sample.truncate(sample.len() - 1)
+    assert (try frame_count(sample, "test")).is_err()
+}
+
+test "a static shape cannot stand in for the moving features of a logo" {
+    let frames = Vec.filled<Vec<u8>>(2, Vec.filled<u8>(65536, 0))
+    for name in ["vampiric-cloud", "hemocortex", "vampiric-site"] {
+        assert (try motion(name, frames)).is_err()
+    }
+}

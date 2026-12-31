@@ -1,0 +1,125 @@
+namespace motion_checks
+
+const SCENES: [str; 15] = [
+    "1-twilight", "2-midnight", "3-nightfall", "4-archive", "5-observatory",
+    "6-tidepool", "7-night-shift", "8-stargazer", "9-moonrise", "10-vault",
+    "11-cathedral", "12-flight", "13-terminal", "14-skyfall", "15-sanctum",
+]
+
+fn invalid(path: str, reason: str) -> std.sys.IoError {
+    std.sys.io(.Invalid, "$path · $reason")
+}
+
+fn probe(path: str, fields: str, expected: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffprobe")
+    cmd.args = ["-v", "error", "-show_entries", "stream=$fields", "-of", "csv=p=0", path.clone()]
+    let result = std.sys.Process.run_status(cmd)?
+    if result.status != .Code(0) || result.stdout.trim() != expected {
+        fail invalid(path, "Expected one stream ($fields): $expected. Got ${result.stdout.trim()} ${result.stderr.trim()}")
+    }
+}
+
+// Pipe reads can split frames anywhere or include the start of the next one.
+fn read_frame(mut child: std.sys.IoChild, mut pending: std.bytes.Bytes, size: u64, path: str)
+    -> Vec<u8> fails { std.sys.IoError } {
+    while pending.len() < size {
+        if child.read_stdout_some(mut pending)? == 0 { fail invalid(path, "Missing frame data") }
+    }
+    let frame = pending.view_of()[0..size].to_vec()
+    let extra = pending.view_of()[size..].to_vec()
+    pending.clear()
+    pending.push_bytes(extra)
+    frame
+}
+
+fn decoder(path: str, filter: str, format: str) -> std.sys.IoChild
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = ["-v", "error", "-xerror", "-threads", "4", "-i", path.clone(),
+                "-vf", filter.clone(), "-fps_mode", "passthrough", "-pix_fmt", format.clone(), "-f", "rawvideo", "-"]
+    std.sys.spawn_io(cmd, .{ stdin: .Null, stdout: .Capture, stderr: .Inherit,
+                             own_group: true, reset_sigpipe: true })?
+}
+
+fn finish(move child: std.sys.IoChild, mut pending: std.bytes.Bytes, path: str)
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let more = child.read_stdout_some(mut pending) catch { _ => { child.abort(); fail invalid(path, "Read failed") } }
+    if !pending.is_empty() || more != 0 { child.abort(); fail invalid(path, "Extra frame data") }
+    if child.wait()? != .Code(0) { fail invalid(path, "Decoder failed") }
+}
+
+fn difference(a: [u8], b: [u8]) -> f64 {
+    let sum = 0u64
+    for i in 0..a.len() { sum += (a[i].to_i32() - b[i].to_i32()).abs().to_u64() }
+    sum.to_f64() / a.len().to_f64()
+}
+
+fn check_video(folder: str, name: str, portrait: bool)
+    needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let poster = "$folder/$name.png"
+    let path = "$folder/loops/$name.mp4"
+    let size = if portrait { "2160,3840" } else { "3840,2160" }
+    probe(path, "codec_name,width,height,pix_fmt,color_space,r_frame_rate,duration,nb_frames",
+          "h264,$size,yuv420p,bt709,24/1,12.000000,288")?
+    probe(poster, "codec_name,width,height,pix_fmt", "png,$size,rgb24")?
+    // Sample at the native art resolution for the two layer-based posters.
+    let dimensions = match name {
+        "1-twilight" if !portrait => (640u64, 360u64),
+        "2-midnight" if !portrait => (480u64, 270u64),
+        "1-twilight" | "2-midnight" => (216u64, 384u64),
+        _ if portrait => (540u64, 960u64),
+        _ => (960u64, 540u64),
+    }
+    let count = dimensions.0 * dimensions.1 * 3
+    let scale = "scale=${dimensions.0}:${dimensions.1}:flags=neighbor"
+    let pending = std.bytes.Bytes.with_capacity(count + 65536)
+    let image = decoder(poster, scale, "rgb24")?
+    let expected = read_frame(mut image, mut pending, count, poster) catch { _ => { image.abort(); fail invalid(poster, "Poster failed to decode") } }
+    finish(move image, mut pending, poster)?
+    let movie = decoder(path, "$scale:in_color_matrix=bt709", "rgb24")?
+    let first = read_frame(mut movie, mut pending, count, path) catch { _ => { movie.abort(); fail invalid(path, "No opening frame") } }
+    if difference(first, expected) >= 6.0 { movie.abort(); fail invalid(path, "Opening frame differs from poster") }
+    let peak = 0.0
+    let total = 0.0
+    let previous = first.clone()
+    for i in 1..288 {
+        let frame = read_frame(mut movie, mut pending, count, path) catch { _ => { movie.abort(); fail invalid(path, "Failed to decode frame $i") } }
+        let delta = difference(frame, previous)
+        if delta > peak { peak = delta }
+        total += delta
+        previous = move frame
+    }
+    finish(move movie, mut pending, path)?
+    let seam = difference(first, previous)
+    if total / 287.0 <= 0.01 { fail invalid(path, "Static video") }
+    if seam >= 1.5 * peak { fail invalid(path, "Unexpected jump at seam") }
+    let shape = if portrait { "2160 × 3840" } else { "3840 × 2160" }
+    let summary = "seam ${std.text.fmt_f64_fixed(seam, 3)} · peak ${std.text.fmt_f64_fixed(peak, 3)}"
+    std.sys.Stdio.write_out("$name.mp4 · $shape · 288 frames · $summary\n")?
+}
+
+priv fn verify(args: [str]) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    if args.len() != 2 { fail invalid("Usage", "motion/verify [backgrounds]") }
+    let shipped = std.sys.Fs.resolve("${args[0]}/backgrounds")? == args[1]
+    let folder = args[1]
+    if shipped { for name in MARKS { verify_mark(args[0], name)? } }
+    let found = false
+    for scene in SCENES {
+        if !shipped && !std.sys.Fs.exists("$folder/$scene.png")? { continue }
+        found = true
+        check_video(folder, scene, false)?
+        check_video("$folder/portraits", scene, true)?
+    }
+    if !found { fail invalid(folder, "No recognised posters") }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            verify(std.os.args())?
+            0
+        } catch {
+            std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("$path (${kind.message()})"); 1 },
+        }
+    }
+}

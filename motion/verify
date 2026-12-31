@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+if (( $# > 1 )); then echo 'Usage: motion/verify [backgrounds]' >&2; exit 2; fi
+folder=$(realpath -e -- "${1:-$root/backgrounds}")
+cd "$root/motion/checks"
+exec blood run --release --offline -- "$root" "$folder"

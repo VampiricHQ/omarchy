@@ -1,0 +1,76 @@
+namespace app_headers
+
+const WIDTH: u64 = 2172
+const HEIGHT: u64 = 724
+const FRAMES: u64 = 288
+
+@derive(Copy)
+enum Scene { Flight, Terminal, Skyfall, Sanctum }
+
+@derive(Copy)
+struct Light {
+    offset: u64,
+    phase: f64,
+    speed: f64,
+    depth: f64,
+}
+
+fn lights(scene: Scene, plate: [u8]) -> Vec<Light> {
+    let result = Vec.new<Light>()
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let offset = (y * WIDTH + x) * 3
+            let r = plate[offset]
+            let g = plate[offset + 1]
+            let b = plate[offset + 2]
+            let (phase, speed, depth): (f64, f64, f64) = match scene {
+                .Flight => {
+                    let lamps = r > 198 && y > 360 && g < 160
+                    let water = y > 646 && b > 155
+                    let dx = x.to_i64() - 1647
+                    let dy = y.to_i64() - 248
+                    let moon = dx * dx + dy * dy < 209 * 209 && r > 170
+                    if !(lamps || water || moon) { continue }
+                    (if water { y.to_f64() + x.to_f64() / 43.0 } else { 0.0 },
+                     if water { 5.0 } else { 2.0 }, if moon { 0.16 } else { 0.38 })
+                },
+                .Terminal => {
+                    let cursor = x > 1340 && x < 1405 && y > 302 && y < 330 && g > 100
+                    let candles = r > 185 && b > 185 && x < 1070 && y < 410
+                    let screen = x > 1250 && x < 1520 && y > 180 && y < 414 && b > 32
+                    if !(cursor || candles || screen) { continue }
+                    if cursor { (0.0, 12.0, 0.9) }
+                    else { (if screen { y.to_f64() / 24.0 } else { (x / 46).to_f64() }, 19.0, 0.28) }
+                },
+                .Skyfall => {
+                    // Highlights travel down the falls and disperse into spray.
+                    let falls = y > 332 && y < 640 && x > 945 && x < 1680
+                    if !(falls && g > 168 && b > 219) { continue }
+                    ((x / 4).to_f64() - y.to_f64() / 11.0, 9.0, 0.32)
+                },
+                .Sanctum => {
+                    // Rack LEDs pulse by bay, separately from the glass.
+                    if !(r > 165 && g < 145 && b > 47) { continue }
+                    let rack = y > 300 && (x < 1320 || x > 1640)
+                    if rack { ((x / 26 + y / 12).to_f64(), 7.0, 0.38) }
+                    else { (0.0, 2.0, 0.38) }
+                },
+            }
+            result.push(Light { offset, phase, speed, depth })
+        }
+    }
+    result
+}
+
+// Always sample the original plate so brightness never accumulates across frames.
+fn expose(plate: [u8], selected: [Light], frame: u64, mut pixels: [u8]) {
+    let t = 2.0 * std.f64.PI * frame.to_f64() / FRAMES.to_f64()
+    for pixel in selected {
+        let wave = (pixel.phase + pixel.speed * t).cos()
+        let brightness = 1.0 - pixel.depth * (0.5 - 0.5 * wave)
+        for channel in 0..3 {
+            let at = pixel.offset + channel
+            pixels[at] = (plate[at].to_f64() * brightness).to_u8()
+        }
+    }
+}

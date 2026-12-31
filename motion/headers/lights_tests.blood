@@ -1,0 +1,41 @@
+namespace app_headers
+
+// Reference RGB24 frames from the original renderer, before either crop or codec.
+// Exercise moving highlights near both ends of the loop and between frames.
+test "all four plates preserve the opening, moving and final frame pixels" {
+    provide { std.sys.Host } {
+        let expected: [[str; 3]; 4] = [
+            [
+                "8bd80d0019b5b4c3f370056676f34d0107495cac40acdc312b79e24c593b032d",
+                "fa0db4a3c990efc426345d9624f5565d27f04f23e5b64891af25affd509bc0fe",
+                "4e2df56c47ad16d14b3c71e1b6628c2c3a995a8f6554f591d2fe382985768727",
+            ],
+            [
+                "a5d3f90ecbe971780b20994c1b2a19f59d8f352d592daf2d1baf8b4476b15408",
+                "0301febba9b0f584dc7e179d2511a390e8d6dc1f26ac7b97796122bb1d2bdbf6",
+                "8c852c99cba8055fa8eef9805b246570c22014f2108842b3c0293ea7a72078b1",
+            ],
+            [
+                "fb465ab7cf82ee974bbd0f4644991d6b01663bbaabd5a3d38c3dbcc0c8236e8c",
+                "6cf76b1bf3f71e6667fe070c7568e90ef1036341094bfd608f2e4b73e30fe048",
+                "d66ece54323dfbe16573d9ed4959bf7fb150b276118f95a6682082ef5357a60b",
+            ],
+            [
+                "a32da30a01a7fa0cab65f89684a25063fe80f7febbea21e2c230fcb25be9eba3",
+                "a226e31f4df795d113643d91db5fb09958bf181c373ee339a82a8559f74fbb3f",
+                "02d83620fba1840b383f07ba22937242eb9504fb08e0e9e19e3c5bc6ea305b05",
+            ],
+        ]
+        let frames: [u64; 3] = [0, 37, 287]
+        for i in 0..NAMES.len() {
+            let (scene, _, _) = scene_for(NAMES[i])?
+            let plate = read_plate(NAMES[i])?
+            let selected = lights(scene, plate)
+            let pixels = plate.clone()
+            for j in 0..frames.len() {
+                expose(plate, selected, frames[j], mut pixels.view_of_mut())
+                assert std.enc.hex_str(std.crypto.sha256(pixels)) == expected[i][j]
+            }
+        }
+    }
+}

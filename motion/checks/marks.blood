@@ -1,0 +1,170 @@
+namespace motion_checks
+
+const MARKS: [str; 8] = [
+    "vampiric-cli", "vampiric-cloud", "hemocortex", "original-hemocortex-tidepool",
+    "original-hemocortex-skim", "vampiric-site", "vampiriccloud-site", "hemocortex-site",
+]
+
+// WebP stores animation timing in milliseconds. Read ANIM/ANMF directly:
+// the video decoder may combine holds or round them to a nominal frame rate.
+priv fn little(data: [u8], start: u64, count: u64) -> u64 {
+    let value = 0u64
+    for i in 0..count { value = value * 256 + data[start + count - i - 1].to_u64() }
+    value
+}
+
+priv fn frame_count(data: [u8], path: str) -> u64 fails { std.sys.IoError } {
+    let i = 12u64
+    let count = 0u64
+    let elapsed = 0u64
+    let looped = false
+    while i + 8 <= data.len() {
+        let n = little(data, i + 4, 4)
+        if i + 8 + n > data.len() { fail invalid(path, "Truncated WebP") }
+        let id = data[i..i+4]
+        if id == std.bytes.of_str("ANIM").view_of() && n == 6 { looped = little(data, i + 12, 2) == 0 }
+        if id == std.bytes.of_str("ANMF").view_of() && n >= 16 {
+            elapsed += little(data, i + 20, 3)
+            count += 1
+        }
+        i += 8 + n + n % 2
+    }
+    if !looped || elapsed != 4000 || count <= 24 || count > 4000 {
+        fail invalid(path, "Expected a repeating four-second animation")
+    }
+    count
+}
+
+priv fn offset(x: u64, y: u64) -> u64 { 4 * (128 * y + x) }
+
+// Ignore hidden RGB under transparent pixels, but compare alpha itself.
+priv fn visible(data: [u8]) -> Vec<u8> {
+    let out = data.to_vec()
+    for i in 0..16384 {
+        let start = i * 4
+        for j in start..start+3 {
+            out[j] = ((data[j].to_u64() * data[start+3].to_u64() + 127) / 255).to_u8()
+        }
+    }
+    out
+}
+
+priv fn motion(name: str, frames: [Vec<u8>]) fails { std.sys.IoError } {
+    let last = frames.len() - 1
+    if name == "vampiric-cli" && frames[0] != frames[last] { fail invalid(name, "CLI must return to rest") }
+    if difference(visible(frames[0]), visible(frames[last])) >= 1.0 { fail invalid(name, "Visible jump at seam") }
+    if name == "vampiric-cloud" || name == "vampiriccloud-site" {
+        // Track the centre of the transparent opening inside each wing.
+        for x in [30u64, 88u64] {
+            let low = 128.0
+            let high = 0.0
+            for frame in frames {
+                let total = 0u64
+                let count = 0u64
+                for y in 42..81 {
+                    for col in x..x+10 {
+                        if frame[offset(col, y)+3] < 128 { total += y; count += 1 }
+                    }
+                }
+                if count > 0 {
+                    let position = total.to_f64() / count.to_f64()
+                    if position < low { low = position }
+                    if position > high { high = position }
+                }
+            }
+            if high - low <= 10.0 { fail invalid(name, "Missing Cloud wingbeat") }
+        }
+    } else if name == "hemocortex" {
+        let left = frames.len()
+        let right = frames.len()
+        let both = false
+        let low = 128u64
+        let high = 0u64
+        for i in 0..frames.len() {
+            let f = frames[i].view_of()
+            let l = offset(36, 74)
+            let r = offset(92, 74)
+            let a = f[l+1] > 215 && f[l+3] > 215
+            let b = f[r+1] > 215 && f[r+3] > 215
+            if (a || b) && (i == 0 || i == last) { fail invalid(name, "Beacons must start and end dark") }
+            if a { left = std.num.min(left, i) }
+            if b { right = std.num.min(right, i) }
+            if a && b { both = true }
+            let tip = 0u64
+            for y in 75..128 {
+                if f[offset(64, y)+3] > 128 { tip = y - 75; break }
+            }
+            low = std.num.min(low, tip)
+            high = std.num.max(high, tip)
+        }
+        if !both || left >= right || high - low <= 15 { fail invalid(name, "Missing drop or left-first beacon sequence") }
+    } else if name == "original-hemocortex-skim" {
+        if frames.len() != 96 { fail invalid(name, "Expected 96 frames") }
+        let previous = 0u64
+        for y in [91u64, 71u64, 47u64] {
+            let first = frames.len()
+            let streak = 0u64
+            for i in 0..frames.len() {
+                let f = frames[i].view_of()
+                let count = 0u64
+                for row in y-1..y+2 {
+                    for x in 42..55 {
+                        let j = offset(x, row)
+                        if f[j] < 180 && f[j+1] > 210 && f[j+2] > 230 && f[j+3] > 240 { count += 1 }
+                    }
+                }
+                let on = count >= 10
+                if (on && (i == 0 || i == last)) || (!on && i >= 46 && i < 50) { fail invalid(name, "Incorrect database lights") }
+                streak = if on { streak + 1 } else { 0 }
+                if streak == 3 { first = std.num.min(first, i - 2) }
+            }
+            if first <= previous || first == frames.len() { fail invalid(name, "Expected an upward scan") }
+            previous = first
+        }
+    } else if name == "original-hemocortex-tidepool" {
+        if frames.len() != 96 { fail invalid(name, "Expected 96 frames") }
+        let drop = frames.len()
+        let flash = frames.len()
+        for i in 0..frames.len() {
+            let f = frames[i].view_of()
+            let j = offset(64, 65)
+            let k = offset(34, 88)
+            if f[j] > 235 && f[j+1] < 150 && f[j+2] > 175 && f[j+3] > 240 { drop = std.num.min(drop, i) }
+            if f[k+1] > 200 && f[k+3] > 240 { flash = std.num.min(flash, i) }
+        }
+        if flash == frames.len() || drop >= flash { fail invalid(name, "Missing drop or impact") }
+    } else if name == "vampiric-site" {
+        for reverse in [false, true] {
+            let low = 128u64
+            let high = 0u64
+            for f in frames {
+                let x = 0u64
+                while x < 128 && f[offset(if reverse { 127 - x } else { x }, 60)+3] <= 128 { x += 1 }
+                if x == 128 { fail invalid(name, "Missing bracket") }
+                low = std.num.min(low, x)
+                high = std.num.max(high, x)
+            }
+            if high - low < 4 { fail invalid(name, "Missing bracket movement") }
+        }
+    }
+}
+
+fn verify_mark(root: str, name: str)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let path = "$root/logo/marks/$name-animated.webp"
+    probe(path, "codec_name,width,height,pix_fmt", "webp_anim,128,128,argb")?
+    let count = frame_count(std.sys.Fs.read(path)?, path)?
+    let pending = std.bytes.Bytes.new()
+    let frames = Vec.new<Vec<u8>>()
+    let poses = Set.new<str>()
+    let clip = decoder(path, "null", "rgba")?
+    for i in 0..count {
+        let frame = read_frame(mut clip, mut pending, 65536, path) catch { _ => { clip.abort(); fail invalid(path, "Decode failed at frame $i") } }
+        poses.insert(std.enc.hex_str(std.crypto.sha256(frame)))
+        frames.push(move frame)
+    }
+    finish(move clip, mut pending, path)?
+    if poses.len() <= 24 { fail invalid(path, "Too few distinct poses") }
+    motion(name, frames)?
+    std.sys.Stdio.write_out("$name · $count frames · 4000 ms\n")?
+}

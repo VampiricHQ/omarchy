@@ -42,9 +42,25 @@ The PNGs belong in the Omarchy picker. Each has a matching video of the same nam
 
 All videos run for 12 seconds at 24 fps without sound. The landscape files are 3840 × 2160 and the portrait files are 2160 × 3840. They use H.264, 8-bit 4:2:0 and Rec. 709. The stills match the opening frames. Frame 288 begins the next cycle and is intentionally omitted from the video.
 
-## Rebuild and check
+## Check the finished artwork
 
-The local renderer builds Twilight and Midnight from layers. [The Vault renderer](vault.py) projects the architecture, racks and lanterns in perspective for each frame. It uses the animated Hemocortex bar icon as the stained glass centrepiece. Run `uv run motion/headers.py` to rebuild Flight, Terminal, Skyfall and Sanctum from the wide illustrations in [headers](headers/). The remaining eight scenes ship as finished artwork. To refresh The Cathedral, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above, using the `11-cathedral` filename stem.
+Run `./motion/verify` from the repository root with Blood 0.0.28, FFmpeg and ffprobe. The [verifier](checks/) uses the animated WebP decoder in FFmpeg (tested with 9.1). It compares each opening frame with its still, decodes every frame, checks colour and encoding metadata and compares the loop seam with ordinary frame changes. It also checks eight four-second bar animations, including the Hemocortex beacons, the Skim scan, the Tidepool drop, the Cloud wingbeats and the opening brackets of vampiric.dev.
+
+## Rebuild the four app scenes
+
+The [Blood renderer](headers/) crops Flight, Terminal, Skyfall and Sanctum from the wide illustrations and animates their lights and reflections. Use a fresh folder. The renderer keeps existing files intact. The following commands produce both orientations of Flight, then check the results.
+
+```sh
+out=$(mktemp -d)
+(cd motion/headers && blood run --release --offline -- --output "$out" 12-flight)
+./motion/verify "$out"
+```
+
+Omit `12-flight` to build all four scenes, or substitute `13-terminal`, `14-skyfall` or `15-sanctum`. For a single still in both orientations, put `--frame 0` before the scene name. Choose a frame between 0 and 287.
+
+## Original artwork sources
+
+The [castle renderer](render.py) builds Twilight and Midnight from layers. [The Vault renderer](vault.py) projects the architecture, racks and lanterns in perspective for each frame. It uses the animated Hemocortex bar icon as the stained glass centrepiece. The remaining eight scenes ship as finished artwork. To refresh The Cathedral, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above, using the `11-cathedral` filename stem.
 
 Run these commands from the repository root with [uv](https://docs.astral.sh/uv/), FFmpeg with libx264 and ffprobe. Python dependencies are declared in each script. The example writes to a temporary folder and leaves the installed artwork intact.
 
@@ -55,7 +71,7 @@ uv run motion/vault.py --output "$out"
 uv run motion/verify.py "$out"
 ```
 
-To check all shipped videos, run `uv run motion/verify.py`. It compares the opening frame of each video to its still, decodes every frame, checks colour and encoding metadata, and compares the loop seam with ordinary frame changes. It also checks Twilight, Midnight and The Vault against their source frames and tests the camera movement in The Vault. It checks all eight four-second bar animations and tracks the Hemocortex beacons, the historical Skim scan and Tidepool drop, the Cloud wingbeats and the opening brackets of vampiric.dev. To explore the scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` replaces the matching files in [backgrounds](../backgrounds/).
+The optional `uv run motion/verify.py` command compares Twilight, Midnight and The Vault with the original source frames and tests the camera movement in The Vault before calling the Blood verifier. To explore a castle scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` from the Python renderers replaces the matching files in [backgrounds](../backgrounds/).
 
 ## Artwork
 
