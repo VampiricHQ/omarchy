@@ -306,6 +306,12 @@ def exercise(home):
     for alias in ("t3code", "Vampiric", "omarchy"):
         assert (cfg / f"icons/vampiric/{alias}.svg").read_bytes() == (REPO / "logo/marks/vampiric-cli-animated.svg").read_bytes()
     assert (state / "vampiric/bar-logo").read_text().strip() == "hemocortex animated"
+    clip = Path("marks/vampiric-cli-animated.webp")
+    assert (cfg / "plugins/vampiric.logo" / clip).read_bytes() == (REPO / "logo" / clip).read_bytes()
+    for mode in ("animated", "still"):
+        run(switch, "logo", "bar", "vampiric-cli", mode)
+        assert (state / "vampiric/bar-logo").read_text().strip() == f"vampiric-cli {mode}"
+        assert (state / "vampiric/launcher-logo").read_text().strip() == "vampiric-cli animated"
     for name, stem in (
         ("twilight", "1-twilight"),
         ("midnight", "2-midnight"),

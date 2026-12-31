@@ -10,10 +10,25 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageSequence
 
 sys.dont_write_bytecode = True
 from render import BASE, FPS, FRAMES, NAMES, PIXEL, ZOOM, animate, view
+
+
+def verify_cli():
+    path = BASE / "logo/marks/vampiric-cli-animated.webp"
+    with Image.open(path) as clip:
+        assert clip.mode == "RGBA" and clip.info["loop"] == 0
+        elapsed = 0
+        frames = []
+        for frame in ImageSequence.Iterator(clip):
+            frames.append(frame.tobytes())
+            elapsed += frame.info["duration"]
+        assert elapsed == 4000, "Vamp CLI should finish a cycle in four seconds"
+        assert len(set(frames)) > 24, "Vamp CLI is missing animation frames"
+        assert frames[0] == frames[-1], "Vamp CLI should return to rest"
+        print(f"{path.name} · {len(frames)} frames · {elapsed} ms")
 
 
 def verify(root, name, portrait, first=None):
@@ -90,6 +105,8 @@ def verify(root, name, portrait, first=None):
 
 if __name__ == "__main__":
     location = Path(sys.argv[1]) if len(sys.argv) == 2 else BASE / "backgrounds"
+    if location.resolve() == BASE / "backgrounds":
+        verify_cli()
     for index, name in enumerate(NAMES):
         frame_at = animate(bool(index))
         poster = frame_at(0)

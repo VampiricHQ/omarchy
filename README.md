@@ -30,7 +30,9 @@ vampiric-theme logo bar hemocortex animated
 vampiric-theme logo launcher vampiric-web still
 ```
 
-The bar respects Omarchy’s motion setting. The launcher supplies an animated SVG when requested. Icon viewers without SVG animation support show its still frame. Choose **Wallpapers** for nine scenes in landscape and portrait, each with **Still**, **Animated** and **Auto** modes. [Preview all nine scenes](motion/README.md).
+Choose **Vamp CLI → Animated** to see a terminal prompt flash before the little vampire winks, bites and bounces. The bar plays the [four-second loop](logo/marks/vampiric-cli-animated.webp) when Omarchy motion is on and Qt supports animated WebP. The launcher uses the [animated SVG](logo/marks/vampiric-cli-animated.svg). Viewers without animation support show the still logo.
+
+Choose **Wallpapers** for nine scenes in landscape and portrait, each with **Still**, **Animated** and **Auto** modes. [Preview all nine scenes](motion/README.md).
 
 | Command | Result |
 | --- | --- |

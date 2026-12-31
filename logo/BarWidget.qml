@@ -19,6 +19,7 @@ BarWidget {
   readonly property string markName: /^[a-z0-9-]+ (still|animated)$/.test(choice)
                                     ? choice.split(" ")[0] : "vampiric-tech"
   readonly property bool animateMark: choice.endsWith(" animated") && Style.duration(100) > 0
+  readonly property bool playCli: markName === "vampiric-cli" && animateMark && visible
 
   WidgetButton {
     id: menu
@@ -38,6 +39,7 @@ BarWidget {
     }
     Image {
       id: markImage
+      visible: !cliMotion.visible
       anchors.centerIn: parent
       width: Style.space(23)
       height: width
@@ -45,15 +47,25 @@ BarWidget {
       sourceSize.height: 64
       source: Qt.resolvedUrl("marks/" + root.markName + ".svg")
       fillMode: Image.PreserveAspectFit
-      // Qt's SVG image loader ignores CSS keyframes. Keep motion native to the bar.
       SequentialAnimation on scale {
-        running: root.animateMark && root.visible
+        running: root.animateMark && root.visible && root.markName !== "vampiric-cli"
         loops: Animation.Infinite
         onRunningChanged: if (!running) markImage.scale = 1
         NumberAnimation { from: 1; to: 0.92; duration: Style.duration(185); easing.type: Easing.OutCubic }
         NumberAnimation { to: 1; duration: Style.duration(240); easing.type: Easing.OutCubic }
         PauseAnimation { duration: Style.duration(4375) }
       }
+    }
+    // Qt's SVG loader ignores CSS keyframes. Load the same four-second animation
+    // only while selected and retain the SVG if Qt lacks a WebP decoder.
+    AnimatedImage {
+      id: cliMotion
+      anchors.fill: markImage
+      sourceSize.width: width * 2
+      sourceSize.height: height * 2
+      source: root.playCli ? Qt.resolvedUrl("marks/vampiric-cli-animated.webp") : ""
+      playing: root.playCli
+      visible: root.playCli && status === Image.Ready && frameCount > 1
     }
   }
 }
