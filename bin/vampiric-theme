@@ -2,6 +2,9 @@
 # Toggle between Vampiric and the theme you came from. Serialize rapid taps.
 set -euo pipefail
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
+if [[ ${1:-} == grok-bot ]]; then
+  exec python3 "$root/bin/grok_bot.py" "${@:2}"
+fi
 base="$HOME/.local/state/omarchy"
 state="$base/vampiric"
 active="$base/current"
@@ -22,6 +25,7 @@ case $action in
     echo "Icons    $(omarchy icons current --id)"
     echo "Top bar  $(cat "$state/bar-logo")"
     echo "Launcher $(cat "$state/launcher-logo")"
+    echo "Grok Bot vampiric-theme grok-bot"
     echo "Cursor   $(gsettings get org.gnome.desktop.interface cursor-theme)"
     if command -v t3 >/dev/null; then t3 theme show 2>/dev/null | sed -n "1p"; fi
     exit 0 ;;
@@ -73,6 +77,7 @@ case $action in
     esac
     omarchy theme bg set "$file" 7>&- ;;
   *) printf '%s\n' 'Usage: vampiric-theme [toggle|vampiric|maplepreneur|back|status]' \
+       '       vampiric-theme grok-bot [list|path|verify|restore|prompt]' \
        '       vampiric-theme logo {bar|launcher} NAME {still|animated}' \
        '       vampiric-theme {twilight|midnight|nightfall|archive|observatory|keep|skim|tidepool|night-shift|stargazer|moonrise|vault} [auto|loop|still] [landscape|portrait]' >&2; exit 2 ;;
 esac

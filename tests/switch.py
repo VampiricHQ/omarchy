@@ -248,6 +248,22 @@ def exercise(home):
     run(install)
     run(install)
     assert bar() == layout and settings() == before
+    bot = (switch, "grok-bot")
+    pack = cfg / "themes/vampiric/grok-bot"
+    assert "Verified" in run(*bot, "verify")
+    assert "dot" in run(*bot, "list")
+    assert "vampiric-theme grok-bot restore" in run(*bot, "prompt")
+    assert run(*bot, "path", "dot", "gif").strip() == str(pack / "dot.gif")
+    run(*bot, "path", "../dot", success=False)
+    export = home / "Recovered artwork"
+    run(*bot, "restore", export)
+    assert (export / "dot.png").read_bytes() == (pack / "dot.png").read_bytes()
+    run(*bot, "restore", export, success=False)
+    (export / "dot.png").write_bytes(b"edited")
+    run(*bot, "restore", "--from", export, success=False)
+    assert not (home / "Downloads").exists()
+    assert bar() == layout and settings() == before
+    assert (current / "theme.name").read_text().strip() == "maplepreneur"
     app = home / ".local/share/applications/vampiric-theme.desktop"
     assert "Exec=vampiric-theme picker" in app.read_text()
     run(switch, "picker")
@@ -402,6 +418,7 @@ def exercise(home):
     assert colour.read_text() == "custom palette"
     assert not switch.is_symlink() and not runtime.exists()
     assert not (cfg / "themes/vampiric/backgrounds").exists()
+    assert not pack.exists()
     assert not (cfg / "icons/vampiric").exists()
     assert not (home / ".local/share/icons/Vampiric-Cursors").exists()
     assert not (home / ".icons/Vampiric-Cursors").is_symlink()

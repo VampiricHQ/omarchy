@@ -11,8 +11,8 @@ A moonlit desktop from the [Vampiric team](https://vampiric.tech/). Choose a sce
 Tested on Omarchy 4.6.1 with the Quickshell bar. Use a normal desktop account with Bash, Python 3.11+, Git, flock, gsettings and dconf. T3 Code and the Omarchy Wallpaper Engine (OWE) are optional. The theme uses your current terminal font. The T3 design prefers a locally installed Dank Mono and falls back to monospace. No fonts are bundled.
 
 ```sh
-git clone https://github.com/maplepreneur/omarchy-vampiric-theme.git
-cd omarchy-vampiric-theme
+git clone https://github.com/VampiricHQ/omarchy.git
+cd omarchy
 ./install
 vampiric-theme
 ```
@@ -64,6 +64,33 @@ Switch to Vampiric before choosing a scene. Each scene accepts `auto`, `still` o
 Click the selected logo at the top right for the Omarchy menu, right-click for a terminal or middle-click to return. The menu returns to its original position on exit. Custom menu widgets stay in place.
 
 ![The Vault, a rose window glowing above the server racks](backgrounds/10-vault.png)
+
+## Grok Bot portraits
+
+[<img src="grok-bot/dot.gif" width="80" alt="Dot">](grok-bot/dot.gif) [<img src="grok-bot/coach.png" width="80" alt="Coach">](grok-bot/coach.gif) [<img src="grok-bot/studio.png" width="80" alt="Studio">](grok-bot/studio.gif) [<img src="grok-bot/support.png" width="80" alt="Support">](grok-bot/support.gif)
+
+[Browse all 13 portraits and download the ZIP](https://vampiric.tech/grok-bot/). The [portrait pack](grok-bot/) works with any desktop theme active. Switching themes leaves profile pictures alone.
+
+```sh
+vampiric-theme grok-bot list
+vampiric-theme grok-bot path dot
+vampiric-theme grok-bot path dot gif
+vampiric-theme grok-bot verify
+vampiric-theme grok-bot restore
+vampiric-theme grok-bot prompt
+```
+
+`restore` checks the SHA-256 sums and copies the pack to a fresh folder in Downloads. Pass a new folder as the last argument to choose a different destination. Use `restore --from /path/to/pack` with an unpacked backup containing `SHA256SUMS`. For recovery without installing the theme, run `./bin/vampiric-theme grok-bot restore` from the checkout. The `prompt` command prints instructions you can give an agent.
+
+In Grok Bot, select the profile picture, choose **Upload**, pick the 256 px PNG, leave zoom at minimum and choose **Set avatar**. PNG keeps the app’s activity animations. GIF loops continuously.
+
+To redraw the loops in a fresh folder, run the following commands from the checkout. The verifier needs `rsvg-convert`. It checks the SVG against the still and every GIF frame against the [drawing script](motion/nocturne.py) at both sizes.
+
+```sh
+out=$(mktemp -d)
+uv run --with pillow==13.0.0 motion/nocturne.py "$out"
+uv run --with pillow==13.0.0 motion/verify_portraits.py "$out"
+```
 
 ## What changes
 
