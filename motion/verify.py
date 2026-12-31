@@ -16,18 +16,31 @@ sys.dont_write_bytecode = True
 from render import BASE, FPS, FRAMES, NAMES, PIXEL, ZOOM, animate, view
 
 
-def verify_cli():
-    path = BASE / "logo/marks/vampiric-cli-animated.webp"
+def verify_mark(name):
+    path = BASE / f"logo/marks/{name}-animated.webp"
     with Image.open(path) as clip:
+        assert clip.size == (128, 128)
         assert clip.mode == "RGBA" and clip.info["loop"] == 0
         elapsed = 0
         frames = []
         for frame in ImageSequence.Iterator(clip):
             frames.append(frame.tobytes())
             elapsed += frame.info["duration"]
-        assert elapsed == 4000, "Vamp CLI should finish a cycle in four seconds"
-        assert len(set(frames)) > 24, "Vamp CLI is missing animation frames"
-        assert frames[0] == frames[-1], "Vamp CLI should return to rest"
+        assert elapsed == 4000, f"{name} should finish a cycle in four seconds"
+        assert len(set(frames)) > 24, f"{name} is missing animation frames"
+        if name == "vampiric-cli":
+            assert frames[0] == frames[-1], "Vamp CLI should return to rest"
+        if name == "vampiric-cloud":
+            # The bat glides through the loop point, without pausing.
+            rgba = np.frombuffer(b"".join(frames), "uint8").reshape(-1, 128, 128, 4)
+            seam = np.abs(rgba[0].astype(np.int16) - rgba[-1]).mean()
+            assert seam < 1, "Cloud animation jumps at the loop point"
+            # Follow the transparent opening inside each wing. A pulse of
+            # the whole cloud should not pass for a wingbeat.
+            for x in (30, 88):
+                openings = rgba[:, 42:81, x:x + 10, 3] < 128
+                heights = [np.where(wing)[0].mean() for wing in openings if wing.any()]
+                assert np.ptp(heights) > 10, "Missing wingbeat in the Cloud cutout"
         print(f"{path.name} · {len(frames)} frames · {elapsed} ms")
 
 
@@ -106,7 +119,8 @@ def verify(root, name, portrait, first=None):
 if __name__ == "__main__":
     location = Path(sys.argv[1]) if len(sys.argv) == 2 else BASE / "backgrounds"
     if location.resolve() == BASE / "backgrounds":
-        verify_cli()
+        for mark in ("vampiric-cli", "vampiric-cloud"):
+            verify_mark(mark)
     for index, name in enumerate(NAMES):
         frame_at = animate(bool(index))
         poster = frame_at(0)

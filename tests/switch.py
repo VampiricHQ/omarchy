@@ -302,16 +302,19 @@ def exercise(home):
     assert (cfg / "icons/vampiric/t3code.svg").read_bytes() == (REPO / "logo/mark.svg").read_bytes()
     assert Path(bar()["right"][0]["source"]).is_file()
     assert bar()["right"][2] == layout["right"][2]
-    run(switch, "logo", "launcher", "vampiric-cli", "animated")
-    for alias in ("t3code", "Vampiric", "omarchy"):
-        assert (cfg / f"icons/vampiric/{alias}.svg").read_bytes() == (REPO / "logo/marks/vampiric-cli-animated.svg").read_bytes()
-    assert (state / "vampiric/bar-logo").read_text().strip() == "hemocortex animated"
-    clip = Path("marks/vampiric-cli-animated.webp")
-    assert (cfg / "plugins/vampiric.logo" / clip).read_bytes() == (REPO / "logo" / clip).read_bytes()
-    for mode in ("animated", "still"):
-        run(switch, "logo", "bar", "vampiric-cli", mode)
-        assert (state / "vampiric/bar-logo").read_text().strip() == f"vampiric-cli {mode}"
-        assert (state / "vampiric/launcher-logo").read_text().strip() == "vampiric-cli animated"
+    for name in ("vampiric-cli", "vampiric-cloud"):
+        bar_choice = (state / "vampiric/bar-logo").read_text()
+        run(switch, "logo", "launcher", name, "animated")
+        svg = REPO / f"logo/marks/{name}-animated.svg"
+        for alias in ("t3code", "Vampiric", "omarchy"):
+            assert (cfg / f"icons/vampiric/{alias}.svg").read_bytes() == svg.read_bytes()
+        assert (state / "vampiric/bar-logo").read_text() == bar_choice
+        clip = Path(f"marks/{name}-animated.webp")
+        assert (cfg / "plugins/vampiric.logo" / clip).read_bytes() == (REPO / "logo" / clip).read_bytes()
+        for mode in ("animated", "still"):
+            run(switch, "logo", "bar", name, mode)
+            assert (state / "vampiric/bar-logo").read_text().strip() == f"{name} {mode}"
+            assert (state / "vampiric/launcher-logo").read_text().strip() == f"{name} animated"
     for name, stem in (
         ("twilight", "1-twilight"),
         ("midnight", "2-midnight"),

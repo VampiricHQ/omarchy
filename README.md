@@ -30,7 +30,9 @@ vampiric-theme logo bar hemocortex animated
 vampiric-theme logo launcher vampiric-web still
 ```
 
-Choose **Vamp CLI → Animated** to see a terminal prompt flash before the little vampire winks, bites and bounces. The bar plays the [four-second loop](logo/marks/vampiric-cli-animated.webp) when Omarchy motion is on and Qt supports animated WebP. The launcher uses the [animated SVG](logo/marks/vampiric-cli-animated.svg). Viewers without animation support show the still logo.
+Choose **Vampiric Cloud → Animated** to see the [bat spread its wings and glide](logo/marks/vampiric-cloud-animated.webp) through the cloud. With **Vamp CLI → Animated**, a terminal prompt flashes before the [little vampire winks, bites and bounces](logo/marks/vampiric-cli-animated.webp).
+
+The bar plays these four-second loops when Omarchy motion is on and Qt supports animated WebP. The launcher uses animated SVGs for [Cloud](logo/marks/vampiric-cloud-animated.svg) and [Vamp CLI](logo/marks/vampiric-cli-animated.svg). Viewers without animation support show the still logo.
 
 Choose **Wallpapers** for nine scenes in landscape and portrait, each with **Still**, **Animated** and **Auto** modes. [Preview all nine scenes](motion/README.md).
 

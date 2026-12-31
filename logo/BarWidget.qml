@@ -19,7 +19,8 @@ BarWidget {
   readonly property string markName: /^[a-z0-9-]+ (still|animated)$/.test(choice)
                                     ? choice.split(" ")[0] : "vampiric-tech"
   readonly property bool animateMark: choice.endsWith(" animated") && Style.duration(100) > 0
-  readonly property bool playCli: markName === "vampiric-cli" && animateMark && visible
+  readonly property bool hasClip: markName === "vampiric-cli" || markName === "vampiric-cloud"
+  readonly property bool playClip: hasClip && animateMark && visible
 
   WidgetButton {
     id: menu
@@ -39,7 +40,7 @@ BarWidget {
     }
     Image {
       id: markImage
-      visible: !cliMotion.visible
+      visible: !markMotion.visible
       anchors.centerIn: parent
       width: Style.space(23)
       height: width
@@ -48,7 +49,7 @@ BarWidget {
       source: Qt.resolvedUrl("marks/" + root.markName + ".svg")
       fillMode: Image.PreserveAspectFit
       SequentialAnimation on scale {
-        running: root.animateMark && root.visible && root.markName !== "vampiric-cli"
+        running: root.animateMark && root.visible && !root.hasClip
         loops: Animation.Infinite
         onRunningChanged: if (!running) markImage.scale = 1
         NumberAnimation { from: 1; to: 0.92; duration: Style.duration(185); easing.type: Easing.OutCubic }
@@ -59,13 +60,13 @@ BarWidget {
     // Qt's SVG loader ignores CSS keyframes. Load the same four-second animation
     // only while selected and retain the SVG if Qt lacks a WebP decoder.
     AnimatedImage {
-      id: cliMotion
+      id: markMotion
       anchors.fill: markImage
       sourceSize.width: width * 2
       sourceSize.height: height * 2
-      source: root.playCli ? Qt.resolvedUrl("marks/vampiric-cli-animated.webp") : ""
-      playing: root.playCli
-      visible: root.playCli && status === Image.Ready && frameCount > 1
+      source: root.playClip ? Qt.resolvedUrl("marks/" + root.markName + "-animated.webp") : ""
+      playing: root.playClip
+      visible: root.playClip && status === Image.Ready && frameCount > 1
     }
   }
 }
