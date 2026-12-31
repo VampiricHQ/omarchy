@@ -1,0 +1,128 @@
+namespace app_headers
+
+// Each separate tongue of water starts at a painted rock lip. The two
+// landing heights follow the sloping clouds that occlude the lower ends.
+@derive(Copy)
+priv struct Fall {
+    left: u64, right: u64, lip: u64, bottom_l: u64, bottom_r: u64,
+    drift: f64, cycles: u64,
+}
+
+priv fn water_noise(seed: u64) -> f64 {
+    let a = (seed ^ (seed >> 16)).wrapping_mul(0x7feb352d)
+    let b = (a ^ (a >> 15)).wrapping_mul(0x846ca68b)
+    ((b ^ (b >> 16)) & 65535).to_f64() / 65536.0
+}
+
+// The field repeats after 12 seconds. Sampling further back in time lower
+// down the column makes the same white crest descend and stretch as it falls.
+priv fn current(clock: f64, count: u64, seed: u64) -> f64 {
+    let pos = (clock + 1.0).fract() * count.to_f64()
+    let k = pos.to_u64()
+    let a = water_noise(seed + k)
+    let b = water_noise(seed + (k + 1) % count)
+    let f = pos.fract()
+    a + (b - a) * f * f * (3.0 - 2.0*f)
+}
+
+// Interpolate across the one-pixel edge where adjacent streams meet.
+priv fn stream(clock: f64, side: f64, count: u64, seed: u64, width: u64) -> f64 {
+    let band = side.to_u64() / width
+    let mix = (side - (band*width).to_f64()).clamp(0.0, 1.0)
+    let b = current(clock, count, seed + (band+1)*1009)
+    if mix == 1.0 { return b }
+    let a = current(clock, count, seed + band*1009)
+    a + (b-a)*mix
+}
+
+priv fn wash(mut pixels: [u8], at: u64, tint: [f64; 3], opacity: f64) {
+    for c in 0..3 {
+        let v = pixels[at+c].to_f64()
+        pixels[at+c] = (v + (tint[c] - v) * opacity).to_u8()
+    }
+}
+
+priv fn cascade(fall: Fall, t: f64, plate: [u8], mut pixels: [u8]) {
+    let width = (fall.right - fall.left).to_f64()
+    let top = fall.lip.to_f64()
+    let length = (fall.bottom_l.to_f64() + fall.bottom_r.to_f64())*0.5 - top
+    let end = if fall.bottom_r > fall.bottom_l { fall.bottom_r } else { fall.bottom_l }
+    for y in fall.lip..end {
+        let depth = y.to_f64() - top
+        // Invert d = v*t + g*t²/2. The water enters with 30% of its
+        // average speed and leaves with 170%, thinning into strands.
+        let age = ((0.09 + 2.8 * depth / length).sqrt() - 0.3) / 1.4
+        let clock = t - age / fall.cycles.to_f64()
+        let shift = fall.drift * age + 0.9 * (clock * 12.0 * std.f64.PI + width).sin() * age
+        let start = fall.left.to_f64() + shift
+        for x in start.to_u64()..(start + width + 1.0).to_u64() {
+            let side = x.to_f64() - start
+            let bottom = fall.bottom_l.to_f64() + (fall.bottom_r.to_f64() - fall.bottom_l.to_f64()) * side / width
+            let edge = (side * (width-side) / width).clamp(0.0, 1.0)
+                * (depth / 6.0).clamp(0.0, 1.0) * ((bottom - y.to_f64()) / 9.0).clamp(0.0, 1.0)
+            let at = (y*WIDTH + x)*3
+            if edge == 0.0 || plate[at+2] < 112 || plate[at+1] < 55 { continue }
+
+            // Broad currents carry narrower, faster beads of foam. Keep
+            // a little of the painted cyan under both the foam and troughs.
+            let seed = fall.left*7919
+            let sheet = stream(clock, side, 61, seed, 7)
+            let thread = stream(clock + age*0.009, side, 127, seed + 98712, 2)
+            let flow = 0.65*sheet + 0.35*thread
+            let shadow = ((0.55 - flow)*2.7).clamp(0.0, 0.78)
+            let crest = ((flow - 0.46)*2.9).clamp(0.0, 0.90)
+            wash(mut pixels, at, [0.0, 104.0, 185.0], edge*shadow)
+            wash(mut pixels, at, [172.0, 248.0, 255.0], edge*crest)
+            let white = ((thread - 0.65)*4.4).clamp(0.0, 1.0)
+            wash(mut pixels, at, [244.0, 255.0, 255.0], edge*white)
+        }
+    }
+}
+
+// Tiny beads fan out on ballistic arcs over the turbulent spray. Birth
+// and death are transparent so every track can wrap independently.
+priv fn splash(cx: u64, cy: u64, radius: u64, t: f64, mut pixels: [u8]) {
+    let span = radius.to_f64()
+    for i in 0..radius*2 {
+        let seed = cx*179 + i*5
+        let u = (t * (14 + seed%9).to_f64() + water_noise(seed)).fract()
+        let side = 2.0*water_noise(seed+1) - 1.0
+        let scale = (span / 26.0).clamp(0.5, 1.0)
+        let arc = 4.0*u*(1.0-u)
+        let x = cx.to_f64() + side*(span + 26.0*scale*u)
+        let y = cy.to_f64() - scale*(6.0 + 24.0*water_noise(seed+2))*arc
+        let fog = i % 4 == 0
+        let r = if fog { (5.0 + 10.0*u)*scale } else { 1.1 + 1.3*water_noise(seed+3) }
+        let alpha = if fog { 0.22 } else { 0.94 }
+        for row in (y-r).to_u64()..=(y+r).to_u64() {
+            for col in (x-r).to_u64()..=(x+r).to_u64() {
+                let dx = col.to_f64()-x
+                let dy = row.to_f64()-y
+                let weight = 1.0 - (dx*dx + dy*dy)/(r*r)
+                if weight <= 0.0 { continue }
+                wash(mut pixels, (row*WIDTH + col)*3, [214.0, 254.0, 255.0], alpha*arc*weight)
+            }
+        }
+    }
+}
+
+fn skyfall(plate: [u8], frame: u64, mut pixels: [u8]) {
+    let t = (frame % FRAMES).to_f64() / FRAMES.to_f64()
+    let falls: [(u64, u64, u64, u64, u64, f64, u64); 8] = [
+        (983, 997, 398, 551, 552, -2.0, 10),
+        (1017, 1061, 397, 552, 590, -2.0, 9),
+        (1358, 1381, 366, 398, 405, 2.0, 20),
+        (1418, 1454, 341, 409, 409, 0.0, 15),
+        (1365, 1377, 448, 635, 647, -3.0, 9),
+        (1398, 1438, 445, 656, 666, -5.0, 9),
+        (1446, 1470, 445, 660, 647, 0.0, 9),
+        (1626, 1654, 397, 547, 555, 3.0, 10),
+    ]
+    for (left, right, lip, bottom_l, bottom_r, drift, cycles) in falls {
+        cascade(Fall { left, right, lip, bottom_l, bottom_r, drift, cycles }, t, plate, mut pixels)
+    }
+    splash(1008, 554, 32, t, mut pixels)
+    splash(1437, 410, 15, t, mut pixels)
+    splash(1420, 650, 51, t, mut pixels)
+    splash(1643, 551, 19, t, mut pixels)
+}

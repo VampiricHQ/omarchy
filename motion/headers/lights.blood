@@ -17,45 +17,19 @@ struct Light {
 
 fn lights(scene: Scene, plate: [u8]) -> Vec<Light> {
     let result = Vec.new<Light>()
+    if !(scene is .Terminal) { return result }
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             let offset = (y * WIDTH + x) * 3
             let r = plate[offset]
             let g = plate[offset + 1]
             let b = plate[offset + 2]
-            let (phase, speed, depth): (f64, f64, f64) = match scene {
-                .Flight => {
-                    let lamps = r > 198 && y > 360 && g < 160
-                    let water = y > 646 && b > 155
-                    let dx = x.to_i64() - 1647
-                    let dy = y.to_i64() - 248
-                    let moon = dx * dx + dy * dy < 209 * 209 && r > 170
-                    if !(lamps || water || moon) { continue }
-                    (if water { y.to_f64() + x.to_f64() / 43.0 } else { 0.0 },
-                     if water { 5.0 } else { 2.0 }, if moon { 0.16 } else { 0.38 })
-                },
-                .Terminal => {
-                    let cursor = x > 1340 && x < 1405 && y > 302 && y < 330 && g > 100
-                    let candles = r > 185 && b > 185 && x < 1070 && y < 410
-                    let screen = x > 1250 && x < 1520 && y > 180 && y < 414 && b > 32
-                    if !(cursor || candles || screen) { continue }
-                    if cursor { (0.0, 12.0, 0.9) }
-                    else { (if screen { y.to_f64() / 24.0 } else { (x / 46).to_f64() }, 19.0, 0.28) }
-                },
-                .Skyfall => {
-                    // Highlights travel down the falls and disperse into spray.
-                    let falls = y > 332 && y < 640 && x > 945 && x < 1680
-                    if !(falls && g > 168 && b > 219) { continue }
-                    ((x / 4).to_f64() - y.to_f64() / 11.0, 9.0, 0.32)
-                },
-                .Sanctum => {
-                    // Rack LEDs pulse by bay, separately from the glass.
-                    if !(r > 165 && g < 145 && b > 47) { continue }
-                    let rack = y > 300 && (x < 1320 || x > 1640)
-                    if rack { ((x / 26 + y / 12).to_f64(), 7.0, 0.38) }
-                    else { (0.0, 2.0, 0.38) }
-                },
-            }
+            let cursor = x > 1340 && x < 1405 && y > 302 && y < 330 && g > 100
+            let candles = r > 185 && b > 185 && x < 1070 && y < 410
+            let screen = x > 1250 && x < 1520 && y > 180 && y < 414 && b > 32
+            if !(cursor || candles || screen) { continue }
+            let (phase, speed, depth): (f64, f64, f64) = if cursor { (0.0, 12.0, 0.9) }
+            else { (if screen { y.to_f64() / 24.0 } else { (x / 46).to_f64() }, 19.0, 0.28) }
             result.push(Light { offset, phase, speed, depth })
         }
     }
@@ -73,4 +47,17 @@ fn expose(plate: [u8], selected: [Light], frame: u64, mut pixels: [u8]) {
             pixels[at] = (plate[at].to_f64() * brightness).to_u8()
         }
     }
+}
+
+// A fresh plate makes arbitrary frame seeks identical to sequential playback.
+fn animate(scene: Scene, plate: [u8], selected: [Light], frame: u64) -> Vec<u8> {
+    let pixels = plate.to_vec()
+    let index = frame % FRAMES
+    match scene {
+        .Flight => flight(plate, index, mut pixels.view_of_mut()),
+        .Terminal => expose(plate, selected, index, mut pixels.view_of_mut()),
+        .Skyfall => skyfall(plate, index, mut pixels.view_of_mut()),
+        .Sanctum => sanctum(plate, index, mut pixels.view_of_mut()),
+    }
+    pixels
 }

@@ -32,13 +32,12 @@ priv fn encoder() -> std.sys.Command {
     cmd
 }
 
-priv fn encode(cmd: std.sys.Command, plate: [u8], selected: [Light], first: u64, count: u64)
+priv fn encode(cmd: std.sys.Command, scene: Scene, plate: [u8], selected: [Light], first: u64, count: u64)
     needs { std.sys.Process } fails { std.sys.IoError } {
-    let pixels = plate.to_vec()
     let child = std.sys.spawn_stdin(cmd)?
     try {
         for i in first..first + count {
-            expose(plate, selected, i, mut pixels.view_of_mut())
+            let pixels = animate(scene, plate, selected, i)
             child.write_all(pixels)?
         }
     } catch {
@@ -66,7 +65,7 @@ priv fn render(name: str, root: str, frame: Option<u64>)
         let still = encoder()
         let args: Vec<str> = ["-vf", filter.clone(), "-frames:v", "1", "$dir/$name.png"]
         still.args.append_cloned(args)
-        encode(still, plate, selected, frame ?? 0, 1)?
+        encode(still, scene, plate, selected, frame ?? 0, 1)?
         std.sys.Stdio.write_out("$dir/$name.png\n")?
         if frame.is_some() { continue }
         std.sys.Fs.make_dir_all("$dir/loops")?
@@ -79,7 +78,7 @@ priv fn render(name: str, root: str, frame: Option<u64>)
         video.args.append_cloned(args)
     }
     if frame.is_none() {
-        encode(video, plate, selected, 0, FRAMES)?
+        encode(video, scene, plate, selected, 0, FRAMES)?
         std.sys.Stdio.write_out("Wrote both $name loops.\n")?
     }
 }

@@ -12,6 +12,8 @@ In Keep, the blood drop falls and the castle lights up in the [Beacon animation]
 
 In The Vault, a camera moves down the aisle of a Gothic server hall and returns. Rack lights blink under pointed arches. The Keep mark lights up inside the rose window and the stained glass reflects on the floor. Choose `vampiric-theme vault loop` for the video, `vampiric-theme vault still` for the image or append `portrait` for a vertical screen.
 
+In Flight, two groups of bats bank across the moon above moving reflections. Skyfall follows eight cascades from the island to the clouds. In Sanctum, cyan, mint, pink and lilac status lights blink independently on 32 server racks and reflect on the stone floor.
+
 Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 
 | Scene | Desktop | Portrait |
@@ -48,7 +50,7 @@ Run `./motion/verify` from the repository root with Blood 0.0.28, FFmpeg and ffp
 
 ## Rebuild the four app scenes
 
-The [Blood renderer](headers/) crops Flight, Terminal, Skyfall and Sanctum from the wide illustrations and animates their lights and reflections. Use a fresh folder. The renderer keeps existing files intact. The following commands produce both orientations of Flight, then check the results.
+The [Blood renderer](headers/) crops Flight, Terminal, Skyfall and Sanctum from the wide illustrations and renders the motion of each scene. Use a fresh folder. The renderer keeps existing files intact. The following commands produce both orientations of Flight, then check the results.
 
 ```sh
 out=$(mktemp -d)

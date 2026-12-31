@@ -1,0 +1,149 @@
+namespace app_headers
+
+priv const CIRCLE: f64 = 2.0 * std.f64.PI
+
+// Add light to the plate, retaining detail in bright clouds and reflections.
+priv fn glint(mut pixels: [u8], x: i64, y: i64, strength: f64, hue: [f64; 3]) {
+    if x < 0 || y < 0 || x >= WIDTH.to_i64() || y >= HEIGHT.to_i64() { return }
+    let offset = (y.to_u64() * WIDTH + x.to_u64()) * 3
+    for c in 0..3 {
+        let value = pixels[offset+c].to_f64()
+        pixels[offset+c] = (value + (255.0 - value) * strength * hue[c]).clamp(0.0,255.0).to_u8()
+    }
+}
+
+priv fn shimmer(plate: [u8], phase: f64, mut pixels: [u8]) {
+    // Refraction increases towards the camera. Rows of the distant bank stay fixed.
+    for y in 639..720 {
+        let depth = (y - 639).to_f64() / 81.0
+        let wave = (depth * 31.0 - phase * 3.0).sin()
+        let cross = (depth * 12.0 + phase * 2.0).cos()
+        let offset = (depth * 8.0 + 2.0) * wave
+        for x in 810..1790 {
+            let fine = (x.to_f64() * 0.031 + 17.0 * depth + phase * 2.0).sin()
+            let bend = offset + 5.0 * depth * (fine + cross)
+            let source = (y * WIDTH + (x.to_f64() + bend).round().to_u64()) * 3
+            let dest = (y * WIDTH + x) * 3
+            let caustic = (wave + fine + 0.5 * cross - 1.1).clamp(0.0,1.0)
+            for c in 0..3 {
+                let base = plate[source + c].to_f64()
+                pixels[dest+c] = (base + (255.0 - base) * caustic * 0.42).to_u8()
+            }
+        }
+    }
+    // The bridge lanterns breathe independently and tint the mist.
+    let lamps: [(i64,i64); 8] = [(961,486),(1183,507),(1360,519),(1508,530),
+                                   (1631,538),(1733,544),(1816,550),(1881,553)]
+    for i in 0..lamps.len() {
+        let (x,y) = lamps[i]
+        let f = i.to_f64()
+        let radius = 74 - 7*i
+        let glow = 0.30 + 0.18 * (phase*4.0 - f*1.44).sin() + 0.10 * (phase*9.0 + f).cos()
+        for row in 0..2*radius {
+            let dy = row.to_i64() - radius.to_i64()
+            for col in 0..2*radius {
+                let dx = col.to_i64() - radius.to_i64()
+                let d = 1.0 - (dx*dx+dy*dy).to_f64() / (radius*radius).to_f64()
+                if d > 0.0 { glint(mut pixels,x+dx,y+dy,glow*d*d*d,[1.0,0.22,0.83]) }
+            }
+        }
+    }
+}
+
+priv fn sparks(t: f64, mut pixels: [u8]) {
+    let cool: [f64; 3] = [0.61,0.92,1.0]
+    for i in 0..154 {
+        let seed = i.to_f64()
+        let x = 810 + (i*907 + i*i*13) % 1280
+        let y = 6 + (i*73 + i*i*17) % 224
+        let dx = x.to_i64() - 1648
+        let dy = y.to_i64() - 248
+        if dx*dx + dy*dy < 58000 { continue }
+        let pulse = 0.5 + 0.5 * (t * (2+i%3).to_f64() + seed*1.51).cos()
+        let intensity = pulse*pulse*pulse
+        let size: u64 = if i%7 == 0 { 6 } else { 2 }
+        for j in 0..size {
+            let a = intensity * (1.0-j.to_f64()/size.to_f64())
+            for sign in [-1i64,1i64] {
+                let d = sign*j.to_i64()
+                glint(mut pixels,x.to_i64()+d,y.to_i64(),a*a,cool)
+                glint(mut pixels,x.to_i64(),y.to_i64()+d,a*a,cool)
+            }
+        }
+    }
+    // Two brief meteor trails at different distances, clear of the moon.
+    for i in 0..2 {
+        let age = t / CIRCLE * 12.0 - (1.4 + 6.6*i.to_f64())
+        if age < 0.0 || age >= 1.0 { continue }
+        for j in 0..150 {
+            let x = 1450.0 - 550.0*age + j.to_f64() - 180.0*i.to_f64()
+            let light = (age*std.f64.PI).sin() * (1.0 - j.to_f64()/150.0)
+            let y = 29.0 + (1450.0-x)*0.32
+            glint(mut pixels,x.to_i64(),y.to_i64(),light,cool)
+            glint(mut pixels,x.to_i64(),y.to_i64()+1,0.7*light,cool)
+        }
+    }
+}
+
+// Draw the wing from shoulder to wrist to fingertip. The outer joints lag the
+// stroke, folding on recovery. The membrane hangs between three long fingers.
+priv fn bat(mut pixels: [u8], cx: f64, cy: f64, radius: f64, bank: f64, beat: f64, lift: f64) {
+    let wrist = 0.235 + lift * 0.285 * beat.cos()
+    let tip = 0.12 + lift * 0.52 * (beat-0.78).cos()
+    for side in [-1i64,1i64] {
+        let span = radius * (0.97 - lift*0.10*beat.sin() - side.to_f64()*bank*0.31)
+        for k in 0..span.round().to_u64()+1 {
+            let u = k.to_f64()/span
+            let x = cx.round().to_i64() + k.to_i64()*side
+            if x < 0 || x >= WIDTH.to_i64() { continue }
+            let base = cy + bank*side.to_f64()*k.to_f64()
+            let elbow = (u/0.54).clamp(0.0,1.0)
+            let outer = ((u-0.54)/0.46).clamp(0.0,1.0)
+            let ridge = -wrist * elbow - (tip-wrist)*outer
+                      - 0.09*(outer*std.f64.PI).sin() + 0.036*(elbow*CIRCLE).sin()
+            let arc = if u < 0.38 { u/0.38 } else { (u-0.38)/0.31 }
+            let arch = (arc*std.f64.PI).sin().abs()
+            let chord = (1.0-u).clamp(0.0,1.0)
+            let depth = 0.455 * (0.60*chord.sqrt() + 0.40*chord) * (1.0 - 0.46*arch)
+            let ear = (1.0-((u-0.071)*39.0).abs()).clamp(0.0,1.0)
+            let head = -0.10 + 0.08*(u/0.09)*(u/0.09) - 0.118*ear
+            let top = if u < 0.096 && head < ridge { head } else { ridge }
+            let body = (u / 0.14).clamp(0.0,1.0)
+            let bottom = (0.368 - u*1.35)*(1.0-body) + (ridge + depth)*body
+            let y0 = (base + top*radius).round().clamp(0.0,723.0).to_u64()
+            let y1 = (base + bottom*radius).round().clamp(0.0,723.0).to_u64()
+            for y in y0..y1+1 {
+                let at = (y * WIDTH + x.to_u64()) * 3
+                let shade: u8 = if y == y0 && radius > 55.0 { 30 }
+                    else if u < 0.11 || arch < 0.10 { 0 }
+                    else if y-y0 < (y1-y0)/3 { 4 } else { 12 }
+                pixels[at] = 11 + shade
+                pixels[at+1] = 5 + shade/2
+                pixels[at+2] = 29 + shade*2
+            }
+        }
+    }
+}
+
+fn flight(plate: [u8], frame: u64, mut pixels: [u8]) {
+    let t = CIRCLE * frame.to_f64() / FRAMES.to_f64()
+    shimmer(plate,t,mut pixels)
+    sparks(t,mut pixels)
+    // Distinct flight lanes and wingbeat phases. Each path wraps off camera.
+    let delays: [u64; 6] = [35,52,67,81,96,109]
+    for i in 0..14 {
+        let lead = i >= 12
+        let seed = i.to_f64()
+        let start = if lead { 165 + (13-i)*144 } else { 165 + (i/6)*144 - delays[i%6] }
+        let progress = ((frame+start)%FRAMES).to_f64()/FRAMES.to_f64()
+        let path = CIRCLE*progress
+        let x = 610.0 + 1850.0*progress
+        let radius = if lead { 58.0 + 176.0*progress } else { (19.0 + ((i*3+2)%5).to_f64()*9.0) * (0.58 + progress) }
+        let alt = if lead { 257.0 } else { 157.0 + (i*73%160).to_f64() }
+        let travel = path*2.0 + 1.89*seed
+        let beat = if lead { (path - 165.0*CIRCLE/288.0)*34.0 - 0.77 } else { path * (40 + i%11).to_f64() + 1.21*seed }
+        let lift = (0.7 + 0.65*(3.0*path+seed*0.42+2.74).cos()).clamp(0.14,1.0)
+        let y = alt + 32.0*travel.sin() + 18.0*(3.0*path+seed).cos() + 0.023*radius*beat.sin()
+        bat(mut pixels,x,y,radius,0.095*travel.cos(),beat,lift)
+    }
+}
