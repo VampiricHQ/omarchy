@@ -1,0 +1,19 @@
+namespace scene_io
+
+test "still exports enlarge every source pixel and keep an existing file intact" {
+    provide { std.sys.Host, pixel_png.Png } {
+        let dir = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close(move dir)?
+        let path = "${dir.path()}/test.png"
+        let spec = Export { width: 2, height: 2, scale: 6, frames: 288, crf: 16 }
+        let rgb: Vec<u8> = [16, 17, 40, 255, 121, 198, 189, 147, 249, 139, 233, 253]
+        spec.encode(path, false) { _ => rgb.clone() }?
+        spec.verify(path, rgb)?
+        let changed = rgb.clone()
+        changed[11] = 252
+        assert (try spec.verify(path, changed)).is_err()
+        let overwrite = try spec.encode(path, false) { _ => changed.clone() }
+        assert overwrite.is_err()
+        spec.verify(path, rgb)?
+    }
+}

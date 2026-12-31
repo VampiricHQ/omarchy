@@ -1,0 +1,106 @@
+namespace castle
+
+const NAMES: [str; 2] = ["1-twilight", "2-midnight"]
+priv const USAGE: str = "blood run --release --offline -- (--output DIR [--stills] | --verify DIR) [--only 1-twilight|2-midnight]"
+
+priv fn output(area: Window) -> scene_io.Export {
+    scene_io.Export {
+        width: area.w, height: area.h, scale: 2160 / std.num.min(area.w, area.h),
+        frames: FRAMES, crf: 16
+    }
+}
+
+priv fn verify(path: str, opening: Image, dark: bool, portrait: bool)
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let area = window(dark, portrait)
+    output(area).verify(path, crop_rgb(opening, area))?
+}
+
+priv fn encode(scene: Scene, path: str, portrait: bool, video: bool)
+    needs { std.sys.Process, std.sys.Fs, pixel_png.Png } fails { std.sys.IoError } {
+    let area = window(scene.dark, portrait)
+    output(area).encode(path, video) { i => crop_rgb(frame(scene, i), area) }?
+}
+
+priv struct Options { folder: str, only: str, stills: bool, check: bool }
+
+priv fn options(args: [str]) -> Options fails { std.sys.IoError } {
+    let opts = Options { folder: "", only: "", stills: false, check: false }
+    let i = 0u64
+    while i < args.len() {
+        let arg = args[i]
+        i += 1
+        if arg == "--stills" { opts.stills = true; continue }
+        if i >= args.len() || args[i].is_empty() || args[i].starts_with("--") { fail std.sys.io(.Invalid, USAGE) }
+        if arg == "--only" && opts.only.is_empty() && (args[i] == NAMES[0] || args[i] == NAMES[1]) {
+            opts.only = args[i].clone()
+        } else if (arg == "--verify" || arg == "--output") && opts.folder.is_empty() {
+            opts.check = arg == "--verify"
+            opts.folder = args[i].clone()
+        } else { fail std.sys.io(.Invalid, USAGE) }
+        i += 1
+    }
+    if opts.folder.is_empty() || (opts.check && opts.stills) { fail std.sys.io(.Invalid, USAGE) }
+    opts
+}
+
+priv fn run(args: [str]) needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, pixel_png.Png } fails { std.sys.IoError } {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        std.sys.Stdio.write_out("$USAGE\nUse a new output folder for both orientations. --verify compares existing PNGs with their source.\n")?
+        return
+    }
+    let opts = options(args)?
+    if !opts.check { std.sys.Fs.make_dir_all(opts.folder)? }
+    let root = std.sys.Fs.resolve(opts.folder)?
+    let dirs = [root.clone(), "$root/portraits"]
+    if !opts.check {
+        for name in NAMES {
+            if !opts.only.is_empty() && opts.only != name { continue }
+            for dir in dirs {
+                if std.sys.Fs.exists("$dir/$name.png")? ||
+                   (!opts.stills && std.sys.Fs.exists("$dir/loops/$name.mp4")?) {
+                    fail std.sys.io(.Exists, "Choose a new output folder. Found $name in $dir")
+                }
+            }
+        }
+        for dir in dirs {
+            std.sys.Fs.make_dir_all(dir)?
+            if !opts.stills { std.sys.Fs.make_dir_all("$dir/loops")? }
+        }
+    }
+    for name in NAMES {
+        if !opts.only.is_empty() && opts.only != name { continue }
+        let scene = prepare(name == NAMES[1])?
+        for index in 0..2 {
+            let dir = dirs[index]
+            let poster = "$dir/$name.png"
+            let portrait = index == 1
+            if opts.check {
+                verify(poster, frame(scene, 0), scene.dark, portrait)?
+                std.sys.Stdio.write_out("Verified $poster\n")?
+            } else {
+                encode(scene, poster, portrait, false)?
+                std.sys.Stdio.write_out("$poster\n")?
+                if !opts.stills {
+                    let loop_path = "$dir/loops/$name.mp4"
+                    encode(scene, loop_path, portrait, true)?
+                    std.sys.Stdio.write_out("$loop_path\n")?
+                }
+            }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, pixel_png.Png } {
+        try {
+            run(std.os.args())?
+            0
+        } catch {
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("$path (${kind.message()})")
+                1
+            }
+        }
+    }
+}

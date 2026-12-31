@@ -1,0 +1,5 @@
+Package {
+    name: "portraits"
+    entry: "portraits.main"
+    deps: [Dep { name: "pixel_png", allow_ffi: true }]
+}

@@ -1,0 +1,95 @@
+namespace castle
+
+const FRAMES: u64 = 288
+const TAU: f64 = 6.283185307179586
+
+struct Cloud { sprite: Image, x: i64, y: i64 }
+
+@derive(Copy)
+struct Fleck { x: f64, y: u64, phase: f64, depth: u32 }
+
+struct Scene {
+    dark: bool,
+    field: Image,
+    clouds: Vec<Cloud>,
+    valley: Image,
+    pennant: Image,
+    waves: Image,
+    near: Image,
+    little: Image,
+    large: Image,
+    flecks: Vec<Fleck>,
+}
+
+fn prepare(dark: bool) -> Scene needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let field = starfield(dark)?
+    let moon = layer("01.moon")?
+    let sky = expanded(layer("02.clouds")?)
+    let valley = expanded(layer("03.hills")?)
+    let keep = layer("04.castle")?
+    let island = expanded(layer("05.island")?)
+    let waves = expanded(layer("06.water")?).crop(0, HEAD+250, W, 70)
+    let trees = layer("07.frame")?
+    let near = expanded(trees)
+    let bats = layer("08.bats")?
+    // The east shore has a second, nearer stand of trees.
+    paste(mut near, trees.crop(1, 0, 136, 320), 494, HEAD.to_i64())
+    paste(mut near, trees.crop(0, 68, 198, 252, true).nearest(212, 304), 428, 80)
+    if dark {
+        grade(mut moon, [
+            (16.0, 0x121125), (34.0, 0x1d1e42), (64.0, 0x303068), (107.0, 0x4e5ba1),
+            (153.0, 0x757ede), (184.0, 0x8be9fd), (240.0, 0xd8fbff), (255.0, 0xf8f8f2)
+        ])
+        grade(mut sky, [(50.0, 0x252554), (84.0, 0x39356b), (145.0, 0x6266ae), (230.0, 0xbfd7ff)])
+        grade(mut valley, [(60.0, 0x212145), (98.0, 0x373872), (119.0, 0x5058a0), (165.0, 0x9487d8)])
+        let stone: [(f64,u32); 7] = [
+            (24.0, 0x121127), (38.0, 0x1b1c39), (65.0, 0x303458), (101.0, 0x525593),
+            (143.0, 0x9c8ed7), (190.0, 0xbfc8ff), (240.0, 0xfff0de)
+        ]
+        grade(mut keep, stone, true)
+        grade(mut island, stone, true)
+        grade(mut waves, stone, true)
+        grade(mut near, [(16.0, 0x101128), (41.0, 0x24254c), (68.0, 0x3a4375)])
+    }
+    paste(mut field, moon, if dark { -119 } else { 0 }, HEAD.to_i64())
+    let pennant = keep.crop(302, 13, 32, 11)
+    for y in 13..24 {
+        for x in 302..334 { keep.pixels[y*keep.w + x].alpha = 0 }
+    }
+    paste(mut valley, keep, 0, HEAD.to_i64())
+    paste(mut valley, island, 0, 0)
+    let clouds = Vec.new<Cloud>()
+    let bounds: [(u64,u64,u64,u64); 4] = [
+        (0, 0, 258, 140), (258, 0, W, 140), (0, 140, 338, H), (338, 140, W, H)
+    ]
+    for (x, y, end, base) in bounds {
+        clouds.push(Cloud { sprite: sky.crop(x,y,end-x,base-y), x: x.to_i64(), y: y.to_i64() })
+    }
+    let rng = particles.Rng.new(73)
+    let flecks = Vec.new<Fleck>()
+    let count = if dark { 235u64 } else { 41u64 }
+    for _ in 0..count {
+        let x = rng.below(W.to_u32()).to_f64()
+        let y = rng.below(H.to_u32()).to_u64()
+        let phase = rng.uniform(0.0, TAU)
+        let depth = if rng.below(5) == 4 { 2u32 } else { 1u32 }
+        flecks.push(Fleck { x, y, phase, depth })
+    }
+    Scene { dark, field, clouds, valley, pennant, waves, near, flecks,
+            little: bats.crop(224, 99, 15, 7), large: bats.crop(240, 79, 29, 12) }
+}
+
+fn frame(scene: Scene, index: u64) -> Image {
+    let t = TAU * (index % FRAMES).to_f64() / FRAMES.to_f64()
+    let img = scene.field.clone()
+    twinkle(mut img, scene.dark, t)
+    drift(mut img, scene.clouds, t)
+    if !scene.dark { flight(mut img, scene, t) }
+    paste(mut img, scene.valley, 0, 0)
+    flag(mut img, scene.pennant, t)
+    glow(mut img, t)
+    shimmer(mut img, scene.waves, t)
+    paste(mut img, scene.near, 0, 0)
+    scatter(mut img, scene, t)
+    img
+}

@@ -1,0 +1,1 @@
+Package { name: "scene_io", deps: [Dep { name: "pixel_png", allow_ffi: true }] }

@@ -1,0 +1,66 @@
+namespace vault
+
+test "the camera moves the near cabinets faster than the eastern window" {
+    for portrait in [false, true] {
+        let entry = camera(0, portrait)
+        let approach = camera(FRAMES/2, portrait)
+        let near = (3.0f64, 3.0f64, 9.0f64)
+        let far = (3.0f64, 3.0f64, 24.0f64)
+        let cabinet = approach.xy(near).0 - entry.xy(near).0
+        let window = approach.xy(far).0 - entry.xy(far).0
+        assert cabinet > 3 * window && window > 0
+    }
+}
+
+test "the 96-pose window and both camera paths loop back to the shipped 4K stills" {
+    provide { std.sys.Host } {
+        let root = source_root()?
+        let poses = beacon()?
+        assert poses.len() == 96 * 128 * 128 * 4
+        for portrait in [false, true] {
+            let lens = surface(camera(0, portrait))
+            let opening = render(0, portrait, poses, lens)
+            assert opening == render(FRAMES, portrait, poses, lens)
+            let dir = if portrait { "$root/backgrounds/portraits" } else { "$root/backgrounds" }
+            verify("$dir/10-vault.png", portrait, opening)?
+        }
+    }
+}
+
+test "the original LEDs, reflections and dust stay in phase through the dolly" {
+    provide { std.sys.Host } {
+        // Uncompressed RGB24 frame digests before the 4× enlargement.
+        let frames: [u64; 3] = [73, 144, 287]
+        let expected: [[str; 3]; 2] = [
+            [
+                "7c22ab0713994285521f4c1a843f70871473c995dbf4e49aa0e5515e6fb21f72",
+                "d1880662a9a373fc86e6c785d56e26b87d242941b0446d4690561a0395c0b382",
+                "c0bff458716b7dd13c5e691d80cc8e3071695b3fabad5b02f4b89eb7110066e9"
+            ],
+            [
+                "ae2d606db406c5e7e09a54a4eac2fd9ed01f7edcdad116cfd207c48424f121fb",
+                "7456f5984155f25731aa99743ce2a28cf4e3082aaa0ff16e1a35372df60f9e2a",
+                "39faa73a4645a122264f10f3db64bfb103764d45450d0fa80999b8c7dae596dd"
+            ]
+        ]
+        let poses = beacon()?
+        for i in 0..2 {
+            let portrait = i == 1
+            let lens = surface(camera(0, portrait))
+            for j in 0..frames.len() {
+                let rgb = render(frames[j], portrait, poses, lens)
+                assert std.enc.hex_str(std.crypto.sha256(rgb)) == expected[i][j]
+            }
+        }
+    }
+}
+
+test "rendering always names an output folder and never mixes writing with verification" {
+    assert (try options([])).is_err()
+    assert (try options(["--output", ""])).is_err()
+    assert (try options(["--output", "--stills"])).is_err()
+    assert (try options(["--output", "first", "--verify", "second"])).is_err()
+    assert (try options(["--stills", "--verify", "folder"])).is_err()
+    let saved = options(["--stills", "--output", "new stills"])?
+    assert saved.stills && !saved.verify && saved.dir == "new stills"
+}

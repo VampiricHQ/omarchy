@@ -1,0 +1,79 @@
+namespace pixel_png
+
+// The art is rendered in Blood. libpng only encodes scanlines. The same
+// filter set, compression settings and IDAT chunking keep the recovery
+// manifest valid when the original assets are regenerated on Omarchy.
+pub extern service Png {
+    fn open(mut bytes: [u8], mode: std.ffi.CStr) -> u64 = "fmemopen"
+    fn position(stream: u64) -> i64 = "ftell"
+    fn close(stream: u64) -> i32 = "fclose"
+    fn version(ctx: u64) -> u64 = "png_get_libpng_ver"
+    fn writer(version: u64, error: u64, fail_fn: u64, warn_fn: u64) -> u64 = "png_create_write_struct"
+    fn info(ctx: u64) -> u64 = "png_create_info_struct"
+    fn destroy(mut ctx: u64, mut info: u64) = "png_destroy_write_struct"
+    fn output(ctx: u64, stream: u64) = "png_init_io"
+    fn header(ctx: u64, info: u64, w: u32, h: u32, depth: i32, colour: i32,
+              interlace: i32, compression: i32, filter: i32) = "png_set_IHDR"
+    fn memory(ctx: u64, level: i32) = "png_set_compression_mem_level"
+    fn strategy(ctx: u64, strategy: i32) = "png_set_compression_strategy"
+    fn filters(ctx: u64, method: i32, mask: i32) = "png_set_filter"
+    fn buffer(ctx: u64, size: u64) = "png_set_compression_buffer_size"
+    fn begin(ctx: u64, info: u64) = "png_write_info"
+    fn row(ctx: u64, @ptr data: [u8]) = "png_write_row"
+    fn finish(ctx: u64, info: u64) = "png_write_end"
+}
+
+priv fn invalid(message: str) -> std.sys.IoError { std.sys.io(.Invalid, message) }
+
+// Keep the memory stream alive only while the backing vector has a fixed size.
+priv fn write(stream: u64, pixels: [u8], width: u64, height: u64, scale: u64, channels: u64)
+    needs { Png } fails { std.sys.IoError } {
+    let writer = Png.writer(Png.version(0), 0, 0, 0)
+    if writer == 0 { fail invalid("Could not allocate a PNG writer") }
+    let info = Png.info(writer)
+    defer Png.destroy(mut writer, mut info)
+    if info == 0 { fail invalid("Could not allocate a PNG header") }
+    Png.output(writer, stream)
+    let colour = if channels == 4 { 6i32 } else { 2i32 }
+    Png.header(writer, info, (width * scale).to_u32(), (height * scale).to_u32(), 8, colour, 0, 0, 0)
+    Png.memory(writer, 9)
+    Png.strategy(writer, 1)       // Z_FILTERED
+    Png.filters(writer, 0, 0xb8)  // None, Sub, Up and Paeth
+    Png.buffer(writer, 65536)
+    Png.begin(writer, info)
+    let row = Vec.filled<u8>(width * scale * channels, 0)
+    for y in 0..height {
+        for x in 0..width {
+            let offset = (y*width + x)*channels
+            for i in 0..scale {
+                let base = (x*scale + i)*channels
+                for k in 0..channels { row[base + k] = pixels[offset + k] }
+            }
+        }
+        for _ in 0..scale { Png.row(writer, row) }
+    }
+    Png.finish(writer, 0)
+}
+
+// Accept packed RGB or RGBA. Dimensions describe the original drawing before
+// integer enlargement. Even uncompressible data fits in the bounded stream.
+pub fn encode(pixels: [u8], width: u64, height: u64, scale: u64) -> Vec<u8>
+    needs { Png } fails { std.sys.IoError } {
+    if width == 0 || height == 0 || scale == 0 || scale > 4096 ||
+       width > 4096 / scale || height > 4096 / scale { fail invalid("Bad PNG dimensions") }
+    let channels = pixels.len() / (width * height)
+    if (channels != 3 && channels != 4) || channels * width * height != pixels.len() {
+        fail invalid("Expected packed RGB or RGBA pixels")
+    }
+    let raw = (width * scale * channels + 1) * height * scale
+    let bytes = Vec.filled<u8>(raw + raw / 8 + 65536, 0)
+    let stream = Png.open(mut bytes.view_of_mut(), c"wb")
+    if stream == 0 { fail invalid("Could not open the PNG buffer") }
+    let result = try write(stream, pixels, width, height, scale, channels)
+    let end = Png.position(stream)
+    let status = Png.close(stream)
+    result?
+    if status != 0 || end <= 0 || end.to_u64() >= bytes.len() { fail invalid("PNG write failed") }
+    bytes.truncate(end.to_u64())
+    bytes
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "pixel_png"
+    ffi: Ffi {
+        symbols: ["png_*", "fmemopen", "ftell", "fclose"]
+        linux: Link { libs: ["png"] }
+    }
+}

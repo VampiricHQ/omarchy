@@ -1,0 +1,87 @@
+namespace portraits
+
+fn invalid(path: str, message: str) -> std.sys.IoError {
+    std.sys.io(.Invalid, "$path · $message")
+}
+
+// The exported GIFs carry a Netscape extension immediately after the global
+// colour map. A zero iteration count means that playback never stops.
+fn repeats(data: [u8]) -> bool {
+    if data.len() < 13 || data[..6] != std.bytes.of_str("GIF89a").view_of() { return false }
+    let flags = data[10]
+    let table = if flags & 128 == 0 { 0u64 } else { 6u64 << (flags & 7).to_u64() }
+    let at = 13 + table
+    if data.len() < at+19 { return false }
+    data[at..at+3] == [33u8,255,11] &&
+    data[at+3..at+14] == std.bytes.of_str("NETSCAPE2.0").view_of() &&
+    data[at+14..at+19] == [3u8,1,0,0,0]
+}
+
+// Decode through an independent codec. Hash full-size RGBA frames before any
+// resampling, including every pixel between the 32 × 32 grid boundaries.
+priv fn checksums(path: str, animated: bool) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = ["-nostdin", "-v", "error", "-xerror", "-threads", "1"]
+    if animated {
+        cmd.args.append_cloned(["-ignore_loop", "1", "-min_delay", "1", "-default_delay", "1", "-trans_color", "0"])
+    }
+    cmd.args.append_cloned(["-i", path.clone(), "-threads", "1", "-pix_fmt", "rgba", "-enc_time_base", "demux",
+                            "-fps_mode", "passthrough", "-f", "framehash", "-hash", "sha256", "-"])
+    let result = std.sys.Process.run_status(cmd)?
+    if result.status != .Code(0) { fail invalid(path, "Decoding failed. ${result.stderr.trim()}") }
+    result.stdout
+}
+
+priv fn digest(data: [u8]) -> str { std.enc.hex_str(std.crypto.sha256(data)) }
+
+fn validate(path: str, report: str, index: u64, size: u64, animated: bool)
+    fails { std.sys.IoError } {
+    if !report.lines().contains("#dimensions 0: ${size}x$size") { fail invalid(path, "Unexpected dimensions") }
+    if animated && !report.lines().contains("#tb 0: 1/100") { fail invalid(path, "Unexpected time base") }
+    let count = if animated { 80u64 } else { 1u64 }
+    let tick = 0u64
+    let distinct = Set.new<str>()
+    for line in report.lines() {
+        if line.starts_with("#") || line.is_empty() { continue }
+        let fields = line.split(",")
+        if fields.len() != 6 || fields[0] != "0" || tick >= count { fail invalid(path, "Unexpected frame") }
+        let hold = 1u64
+        if animated {
+            let delay = std.num.parse_u64(fields[3].trim()) ?? 0
+            if fields[2].trim() != "${tick*5}" || delay == 0 || delay%5 != 0 || delay > (count-tick)*5 {
+                fail invalid(path, "Invalid timing at tick $tick")
+            }
+            hold = delay/5
+        }
+        let g = pose(index, tick)
+        let hash = fields[5].trim()
+        if hash != digest(g.rgba(size / 32)) { fail invalid(path, "Wrong pixels at tick $tick") }
+        let _ = distinct.insert(hash.clone())
+        for pos in 0..32 {
+            for at in [pos, 992+pos, 32*pos, 32*pos+31] {
+                if g.cells[at] != '.' { fail invalid(path, "Sprite touches edge at tick $tick") }
+            }
+        }
+        for step in 1..hold {
+            if pose(index, tick+step).cells != g.cells { fail invalid(path, "Incorrect hold at tick $tick") }
+        }
+        tick += hold
+    }
+    if tick != count || (animated && distinct.len() <= 10) {
+        fail invalid(path, "Expected $count ticks of artwork")
+    }
+}
+
+fn verify(folder: str, index: u64) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let name = NAMES[index]
+    let svg_path = "$folder/$name.svg"
+    validate(svg_path, checksums(svg_path, false)?, index, 256, false)?
+    for size in [256u64,1024] {
+        let suffix = if size == 256 { "" } else { "/1024" }
+        let png_path = "$folder$suffix/$name.png"
+        let gif_path = "$folder$suffix/$name.gif"
+        validate(png_path, checksums(png_path, false)?, index, size, false)?
+        if !repeats(std.sys.Fs.read(gif_path)?) { fail invalid(gif_path, "Expected an infinite GIF loop") }
+        validate(gif_path, checksums(gif_path, true)?, index, size, true)?
+    }
+}

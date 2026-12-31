@@ -1,0 +1,154 @@
+namespace castle
+
+const W: u64 = 640
+const H: u64 = 384
+const HEAD: u64 = 64
+
+@derive(Copy, Eq)
+struct Pixel { rgb: [u8; 3], alpha: u8 }
+
+@derive(Eq)
+struct Image { w: u64, h: u64, pixels: Vec<Pixel> }
+
+fn canvas(w: u64, h: u64) -> Image {
+    Image { w, h, pixels: Vec.filled(w*h, Pixel { rgb: [0, 0, 0], alpha: 0 }) }
+}
+
+// Commands run from a renderer package or the containing motion workspace.
+priv fn repository() -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists("workspace.blood")? { ".." } else { "../.." }
+}
+
+fn layer(name: str) -> Image needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    let file = "${repository()?}/artwork/$name.png"
+    cmd.args = ["-loglevel", "error", "-nostdin", "-i", file.clone(), "-frames:v", "1",
+                "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"]
+    let n = 520u64 * 320
+    let data = std.sys.run_bytes(cmd, 4*n + 1024)?
+    if data.status != .Code(0) || data.truncated || data.stdout.len() != 4*n {
+        fail std.sys.io(.Invalid, "Expected 520 × 320 artwork in $file")
+    }
+    let image = canvas(520, 320)
+    for i in 0..n {
+        let p = 4*i
+        image.pixels[i] = Pixel {
+            rgb: [data.stdout[p], data.stdout[p+1], data.stdout[p+2]],
+            alpha: data.stdout[p+3]
+        }
+    }
+    image
+}
+
+fn Image.crop(img: Image, x: u64, y: u64, w: u64, h: u64, mirror: bool = false) -> Image {
+    let part = canvas(w, h)
+    for j in 0..h {
+        for i in 0..w {
+            let col = if mirror { w - i - 1 } else { i }
+            part.pixels[j*w+i] = img.pixels[(y+j)*img.w+x+col]
+        }
+    }
+    part
+}
+
+fn Image.nearest(img: Image, w: u64, h: u64) -> Image {
+    let out = canvas(w, h)
+    for y in 0..h {
+        let row = (2*y + 1) * img.h / (2*h)
+        for x in 0..w {
+            let col = (2*x + 1) * img.w / (2*w)
+            out.pixels[y*w+x] = img.pixels[row*img.w+col]
+        }
+    }
+    out
+}
+
+// The source art uses binary alpha. Keep support for partially transparent
+// pixels so an edited layer blends correctly against whichever layer lies below.
+fn composite(mut target: Pixel, src: Pixel) {
+    if src.alpha == 0 { return }
+    if src.alpha == 255 { target = src; return }
+    let alpha = src.alpha.to_u64()
+    for k in 0..3 {
+        target.rgb[k] = ((target.rgb[k].to_u64() * (255-alpha) + src.rgb[k].to_u64() * alpha + 127) / 255).to_u8()
+    }
+    target.alpha = ((target.alpha.to_u64() * (255-alpha) + alpha*alpha + 127) / 255).to_u8()
+}
+
+fn paste(mut img: Image, src: Image, x: i64, y: i64) {
+    for row in 0..src.h {
+        let dy = y + row.to_i64()
+        if dy < 0 || dy >= img.h.to_i64() { continue }
+        for col in 0..src.w {
+            let dx = x + col.to_i64()
+            if dx < 0 || dx >= img.w.to_i64() { continue }
+            composite(mut img.pixels[dy.to_u64()*img.w+dx.to_u64()], src.pixels[row*src.w+col])
+        }
+    }
+}
+
+fn expanded(src: Image) -> Image {
+    let img = canvas(W, H)
+    paste(mut img, src, 0, HEAD.to_i64())
+    paste(mut img, src.crop(0, 0, 120, 320, true), 520, HEAD.to_i64())
+    img
+}
+
+priv fn tone(value: u32, channel: u64) -> f64 {
+    ((value >> (16 - 8*channel.to_u32())) & 255).to_f64()
+}
+
+// Map each material to its own night palette. Firelit windows in stone
+// and water retain their original warmth.
+fn grade(mut img: Image, stops: [(f64, u32)], warm: bool = false) {
+    for p in mut img.pixels {
+        let rgb = p.rgb
+        if warm && rgb[0] > 190 && rgb[1] < 250 { continue }
+        // Fuse in the original dot-product order to keep exact palette boundaries.
+        let light = std.f64.fma(rgb[2].to_f64(), 0.13, std.f64.fma(rgb[0].to_f64(), 0.29, rgb[1].to_f64() * 0.58))
+        let i = 1u64
+        while i < stops.len()-1 && light > stops[i].0 { i += 1 }
+        let (low, a) = stops[i-1]
+        let (high, b) = stops[i]
+        for k in 0..3 {
+            let near = tone(a, k)
+            let far = tone(b, k)
+            let c = if light <= low { near } else if light >= high { far }
+                    else { near + ((far - near)/(high - low)) * (light-low) }
+            p.rgb[k] = c.to_u8()
+        }
+    }
+}
+
+fn clamp(x: f64) -> u8 { x.clamp(0.0, 255.0).to_u8() }
+
+fn starfield(dark: bool) -> Image needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let sky = expanded(layer("00.sky")?)
+    // Extend the upper sky, carrying the original variation from each row's
+    // median into a second, horizontally offset star field.
+    let bottom: [f64; 3] = [17.0, 16.0, 38.0]
+    let top: [f64; 3] = [36.0, 29.0, 67.0]
+    for y in 0..HEAD {
+        let row = (HEAD + y) * W
+        let band = ((y + 2) / 3).to_f64()
+        for k in 0..3 {
+            let samples = Vec.new<u8>()
+            for x in 0..W { samples.push(sky.pixels[row+x].rgb[k]) }
+            samples.sort()
+            let median = (samples[319].to_f64() + samples[320].to_f64()) / 2.0
+            let base = bottom[k] + band * ((top[k] - bottom[k]) / 21.0)
+            for x in 0..W {
+                let star = sky.pixels[row + (x + W - 314) % W].rgb[k].to_f64() - median
+                sky.pixels[y*W+x].rgb[k] = clamp(base + star)
+                sky.pixels[y*W+x].alpha = 255
+            }
+        }
+    }
+    if dark {
+        grade(mut sky, [
+            (16.0, 0x121125), (34.0, 0x1d1e42), (64.0, 0x303068), (107.0, 0x4e5ba1),
+            (153.0, 0x736dd1), (185.0, 0xbd93f9), (225.0, 0x8be9fd), (244.0, 0xf8f8f2)
+        ])
+    }
+    sky
+}

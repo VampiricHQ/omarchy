@@ -1,0 +1,124 @@
+namespace vault
+
+// Stretch the four-second beacon's variable WebP holds onto our 24 fps timeline.
+fn beacon() -> Vec<u8> needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let root = source_root()?
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = ["-v","error","-nostdin","-c:v","webp_anim","-i","$root/logo/marks/hemocortex-animated.webp",
+                "-vf","fps=24","-f","rawvideo","-pix_fmt","rgba","pipe:1"]
+    let size = 96u64 * 128 * 128 * 4
+    let result = std.sys.run_bytes(cmd, size + 1)?
+    if result.status != .Code(0) || result.truncated || result.stdout.len() != size {
+        fail std.sys.io(.Invalid,"Expected a four-second 128×128 animated Hemocortex WebP")
+    }
+    result.stdout
+}
+
+priv fn sinc(x: f64) -> f64 {
+    if x == 0.0 { return 1.0 }
+    let a = std.f64.PI * x
+    a.sin() / a
+}
+
+// Two separable Lanczos-3 passes over premultiplied colours, with 22 bits of
+// fractional precision. See LICENSE-Pillow for the original sampling rules.
+priv fn resample(src: [u8], rows: u64, size: u64) -> Vec<u8> {
+    let out = Vec.filled(size * rows * 4, 0u8)
+    let scale = 128.0 / size.to_f64()
+    for x in 0..size {
+        let center = (x.to_f64() + 0.5) * scale
+        let lo = (center - 3.0 * scale + 0.5).clamp(0.0, 128.0).to_u64()
+        let hi = (center + 3.0 * scale + 0.5).clamp(0.0, 128.0).to_u64()
+        let total = 0.0f64
+        let weights = Vec.new<f64>()
+        for k in lo..hi {
+            let d = (k.to_f64() - center + 0.5) / scale
+            let f = sinc(d) * sinc(d / 3.0)
+            weights.push(f)
+            total += f
+        }
+        let taps = Vec.new<i64>()
+        for w in weights { taps.push((w / total * 4194304.0).round().to_i64()) }
+        for y in 0..rows {
+            for ch in 0..4 {
+                let acc = 2097152i64
+                for k in lo..hi { acc += taps[k - lo] * src[4 * (128 * y + k) + ch].to_i64() }
+                out[4 * (rows * x + y) + ch] = std.num.min(255i64, std.num.max(0i64, acc>>22)).to_u8()
+            }
+        }
+    }
+    out
+}
+
+priv fn Hall.crest(mut a: Hall, pose: [u8], size: u64, center: (i64, i64)) {
+    let src = pose.to_vec()
+    for i in 0..128 * 128 {
+        let alpha = src[4 * i + 3].to_u32()
+        for ch in 0..3 { src[4 * i + ch] = ((src[4 * i + ch].to_u32() * alpha + 127) / 255).to_u8() }
+    }
+    let image = resample(resample(src, 128, size), size, size)
+    for y in 0..size {
+        for x in 0..size {
+            let i = (y * size + x) * 4
+            let alpha = image[i + 3].to_u32()
+            if alpha == 0 { continue }
+            let px = center.0 + x.to_i64() - (size / 2).to_i64()
+            let py = center.1 + y.to_i64() - (size / 2).to_i64()
+            let offset = (py * a.cam.w + px).to_u64()
+            let bg = a.pixels[offset]
+            let value = 0u32
+            for ch in 0..3 {
+                let fg = std.num.min(255u32, image[i + ch].to_u32() * 255 / alpha)
+                let old = (bg >> ((2 - ch) * 8).to_u32()) & 255
+                value = (value << 8) + (fg * alpha + old * (255 - alpha) + 127) / 255
+            }
+            a.pixels[offset] = value
+        }
+    }
+}
+
+@derive(Copy)
+priv struct Rose { x: i64, y: i64, r: f64 }
+
+priv fn Rose.polar(w: Rose, angle: f64, k: f64) -> (i64, i64) {
+    ((w.x.to_f64() + k * w.r * angle.cos()).round_ties_even().to_i64(),
+     (w.y.to_f64() + k * w.r * angle.sin()).round_ties_even().to_i64())
+}
+
+priv fn Rose.radius(w: Rose, k: f64) -> i64 { (k * w.r).round_ties_even().to_i64() }
+
+// Foils, circular leadwork and the little animated window at the east end.
+fn Hall.rose(mut a: Hall, pose: [u8]) {
+    let (x, y) = a.cam.xy((0.0, 8.12, 24.0))
+    let w = Rose { x, y, r: 3.23 * a.cam.f / (24.0 - a.cam.forward) }
+    for (k, c) in [(1.11f64, 0x120e2du32), (1.06, 0x603059), (1.03, 0xbb567f), (1.01, DARK), (0.98, PINK), (0.95, 0x491443)] {
+        a.disc((x, y), w.radius(k), c)
+    }
+    for j in 0..24 {
+        let t = j.to_f64() * TAU / 24.0
+        let magenta = j % 2 == 1
+        let edges = [w.polar(t, 0.54), w.polar(t - 0.102, 0.806), w.polar(t, 0.95), w.polar(t + 0.102, 0.806)]
+        a.polygon(edges, if magenta { 0xca4581 } else { 0x7e50c8 })
+        for i in 0..4 { a.stroke(edges[i], edges[(i + 1) % 4], DARK) }
+        a.polygon([w.polar(t, 0.63), w.polar(t - 0.05, 0.806), w.polar(t, 0.88), w.polar(t + 0.05, 0.806)],
+                  if magenta { 0xffaa91 } else { 0x78ccef })
+        let tip = w.polar(t + TAU / 48.0, 0.882)
+        a.disc(tip, w.radius(0.043), DARK)
+        a.disc(tip, w.radius(0.024), CYAN)
+    }
+    for j in 0..12 {
+        let tip = w.polar((j.to_f64() + 0.5) * TAU / 12.0, 0.598)
+        for (k, c) in [(0.156f64, DARK), (0.124, 0xad4478), (0.093, 0x8a2767), (0.052, 0xffd1d0)] {
+            a.disc(tip, w.radius(k), c)
+        }
+    }
+    for (k, c) in [(0.581f64, DARK), (0.55, 0xef84be), (0.526, 0x220f34), (0.488, 0x110e2b)] {
+        a.disc((x, y), w.radius(k), c)
+    }
+    a.crest(pose, w.radius(0.85).to_u64(), (x, y))
+    a.glow((0.0, 8.12, 24.0), 6.9, [12.0, 3.0, 9.0])
+}
+
+fn source_root() -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists("workspace.blood")? { ".." } else { "../.." }
+}

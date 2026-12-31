@@ -1,0 +1,142 @@
+namespace portraits
+
+// GIF89a uses little-endian, variable-width codes packed across byte boundaries.
+priv struct Codes {
+    data: std.bytes.Bytes,
+    buffer: u32 = 0,
+    pending: u32 = 0,
+    width: u32 = 9,
+}
+
+priv fn Codes.emit(mut codes: Codes, code: u32) {
+    codes.buffer |= code << codes.pending
+    codes.pending += codes.width
+    while codes.pending >= 8 {
+        codes.data.push_byte((codes.buffer & 255).to_u8())
+        codes.buffer >>= 8
+        codes.pending -= 8
+    }
+}
+
+priv fn lzw(pixels: [u8]) -> Vec<u8> {
+    let codes = Codes { data: std.bytes.Bytes.new() }
+    let clear = 256u32
+    let end = 257u32
+    let next = 258u32
+    let prefix = pixels[0].to_u32()
+    // There are at most 24 colours including transparency. Indexing each
+    // dictionary row by colour is faster than hashing strings of indices.
+    let edges = Vec.filled<u16>(4096*32, 0)
+    codes.emit(clear)
+    for i in 1..pixels.len() {
+        let symbol = pixels[i].to_u32()
+        let slot = (prefix * 32 + symbol).to_u64()
+        if edges[slot] != 0 {
+            prefix = edges[slot].to_u32()
+            continue
+        }
+        codes.emit(prefix)
+        if next == (1u32 << codes.width) && codes.width < 12 { codes.width += 1 }
+        if next == 4096 {
+            codes.emit(clear)
+            codes.width = 9
+            next = 258
+            edges = Vec.filled<u16>(4096*32, 0)
+        } else {
+            edges[slot] = next.to_u16()
+            next += 1
+        }
+        prefix = symbol
+    }
+    codes.emit(prefix)
+    if next == (1u32 << codes.width) && codes.width < 12 { codes.width += 1 }
+    codes.emit(end)
+    if codes.pending != 0 { codes.data.push_byte(codes.buffer.to_u8()) }
+    codes.data.into_vec()
+}
+
+// Frames have their own palette so an accent can enter or leave mid-loop.
+// Rank by frequency, breaking ties by the upper three bits of each channel.
+priv fn palette(g: Grid) -> Vec<u8> {
+    let counts = Vec.filled<u32>(128, 0)
+    for symbol in g.cells { counts[symbol.to_u64()] += 1 }
+    let symbols = Vec.new<u8>()
+    for key in 0..128 { if counts[key] != 0 { symbols.push(key.to_u8()) } }
+    symbols.sort_by_key(|symbol| {
+        let rgb = colour(symbol)
+        let bin = ((rgb >> 23) & 448) | ((rgb >> 18) & 56) | ((rgb >> 13) & 7)
+        if symbol == '.' { 0u32 } else { (1024-counts[symbol.to_u64()])*512 + bin }
+    })
+    symbols
+}
+
+priv fn indexed(g: Grid, symbols: [u8], scale: u64) -> Vec<u8> {
+    let table = Vec.filled<u8>(128, 0)
+    for i in 0..symbols.len() { table[symbols[i].to_u64()] = i.to_u8() }
+    let pixels = std.bytes.Bytes.with_capacity(scale*scale*1024)
+    for row in 0..32 {
+        let line = std.bytes.Bytes.with_capacity(32*scale)
+        for x in 0..32 {
+            let key = table[g.cells[row*32+x].to_u64()]
+            for _ in 0..scale { line.push_byte(key) }
+        }
+        for _ in 0..scale { pixels.push_bytes(line) }
+    }
+    pixels.into_vec()
+}
+
+priv fn colour_table(mut out: std.bytes.Bytes, symbols: [u8], length: u64) {
+    for i in 0..length {
+        let rgb = if i < symbols.len() { colour(symbols[i]) } else { 0u32 }
+        out.push_byte((rgb >> 24).to_u8())
+        out.push_byte(((rgb >> 16) & 255).to_u8())
+        out.push_byte(((rgb >> 8) & 255).to_u8())
+    }
+}
+
+fn gif(frames: [Grid], size: u64) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_str("GIF89a")
+    out.push_u16_le(size.to_u16())
+    out.push_u16_le(size.to_u16())
+    let start = 0u64
+    while start < frames.len() {
+        let end = start + 1
+        while end < frames.len() && frames[end].cells == frames[start].cells { end += 1 }
+        let symbols = palette(frames[start])
+        let length = if size == 1024 { 256u64 } else if symbols.len() <= 16 { 16u64 } else { 32u64 }
+        let flags: u8 = match length { 16 => 0x83, 32 => 0x84, _ => 0x87 }
+        if start == 0 {
+            out.push_byte(flags)
+            out.push_u16_le(0)
+            colour_table(mut out, symbols, length)
+            out.push_bytes([33,255,11])
+            out.push_str("NETSCAPE2.0")
+            out.push_bytes([3,1,0,0,0])
+        }
+        // Restore to transparent before each frame. Durations are centiseconds.
+        out.push_bytes([0x21, 0xf9, 4, 9])
+        out.push_u16_le(((end-start)*5).to_u16())
+        out.push_bytes([0,0,0x2c,0,0,0,0])
+        out.push_u16_le(size.to_u16())
+        out.push_u16_le(size.to_u16())
+        if start == 0 { out.push_byte(0) }
+        else {
+            out.push_byte(flags)
+            colour_table(mut out, symbols, length)
+        }
+        out.push_byte(8)
+        let compressed = lzw(indexed(frames[start], symbols, size / 32))
+        let at = 0u64
+        while at < compressed.len() {
+            let n = std.num.min(255u64, compressed.len() - at)
+            out.push_byte(n.to_u8())
+            out.push_bytes(compressed.view_of()[at..at+n])
+            at += n
+        }
+        out.push_byte(0)
+        start = end
+    }
+    out.push_byte(0x3b)
+    out.into_vec()
+}

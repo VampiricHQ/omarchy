@@ -1,0 +1,87 @@
+namespace portraits
+
+// Every sprite starts on a 32-cell grid. Stored symbols correspond to the
+// little patterns in costume.blood and props.blood. A dot leaves a cell alone.
+const NAMES: [str; 13] = [
+    "dot", "admin", "clients", "studio", "content", "support", "coach",
+    "hobbies", "chief-of-staff", "drill", "study", "talk", "goal",
+]
+
+fn colour(symbol: u8) -> u32 {
+    match symbol {
+        '.' => 0,           'k' => 0x151323ff, 'n' => 0x262337ff, 'b' => 0x38324fff,
+        'd' => 0x554378ff, 'v' => 0x9063d4ff, 'l' => 0xbd93f9ff, 'e' => 0xddc5ffff,
+        'w' => 0xf8f8f2ff, 'c' => 0x8be9fdff, 's' => 0x418ac4ff, 'a' => 0x75ffccff,
+        'p' => 0xff79c6ff, 'r' => 0xe94489ff, 'm' => 0x983668ff, 'g' => 0x50c8adff,
+        'y' => 0xf1fa8cff, 'o' => 0xffb86cff, 't' => 0x3a5a87ff, 'u' => 0x62b4ffff,
+        'f' => 0xffacdbff, 'i' => 0xe7dcffff, 'j' => 0xa5abdcff, 'h' => 0xf65469ff,
+        _ => 0xff00ffff,
+    }
+}
+
+struct Grid { cells: Vec<u8> }
+
+fn Grid.new() -> Grid { .{ cells: Vec.filled<u8>(1024, '.') } }
+
+fn Grid.pixel(mut g: Grid, x: i32, y: i32, ink: u8) {
+    g.cells[(32*y + x).to_u64()] = ink
+}
+
+fn Grid.rect(mut g: Grid, x1: i32, y1: i32, x2: i32, y2: i32, ink: u8) {
+    for y in y1..y2+1 {
+        for x in x1..x2+1 { g.pixel(x, y, ink) }
+    }
+}
+
+fn Grid.shape(mut g: Grid, x: i32, y: i32, pattern: str, flip: bool = false) {
+    let left = x
+    let top = y
+    for i in 0..pattern.len() {
+        let ink = pattern.byte(i)
+        if ink == '/' {
+            top += 1
+            left = x
+        } else {
+            if ink != '.' { g.pixel(left, top, ink) }
+            left += if flip { -1 } else { 1 }
+        }
+    }
+}
+
+fn Grid.star(mut g: Grid, x: i32, y: i32, ink: u8, size: i32) {
+    if size == 1 { g.pixel(x, y, ink); return }
+    g.rect(x, y-size, x, y+size, ink)
+    g.rect(x-size+1, y, x+size-1, y, ink)
+    g.pixel(x, y, 'w')
+}
+
+// Nearest grid cell, with exact half steps going to the even cell.
+fn nearest(x: f64) -> i32 {
+    let n = x.floor()
+    if x - n == 0.5 && n.to_i32() % 2 == 0 { return n.to_i32() }
+    if x - n >= 0.5 { n.to_i32() + 1 } else { n.to_i32() }
+}
+
+fn pulse(n: i32, start: i32, end: i32) -> f64 {
+    if n <= start || n >= end { return 0.0 }
+    let value = (std.f64.PI * (n - start).to_f64() / (end - start).to_f64()).sin()
+    value * value
+}
+
+fn one_of(name: str, options: [str]) -> bool {
+    for option in options { if name == option { return true } }
+    false
+}
+
+fn Grid.rgba(g: Grid, scale: u64) -> Vec<u8> {
+    let data = std.bytes.Bytes.with_capacity(scale*scale*4096)
+    for row in 0..32 {
+        let line = std.bytes.Bytes.with_capacity(128*scale)
+        for x in 0..32 {
+            let pixel = colour(g.cells[row*32+x])
+            for _ in 0..scale { line.push_u32_be(pixel) }
+        }
+        for _ in 0..scale { data.push_bytes(line) }
+    }
+    data.into_vec()
+}

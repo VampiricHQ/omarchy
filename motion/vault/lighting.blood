@@ -1,0 +1,191 @@
+namespace vault
+
+@derive(Copy)
+priv struct Atmosphere {
+    mist: f64, left: f64, right: f64, shade: f64
+}
+
+struct Surface {
+    grain: Vec<Grain>, air: Vec<Atmosphere>
+}
+
+priv fn sq(x: f64) -> f64 { x * x }
+
+priv fn shaft(c: Camera, x: f64, y: f64) -> f64 {
+    let ray = (x + y * 0.45) / c.f
+    let beam = (-sq((ray - 0.856) / 0.081)).exp() + 0.51 * (-sq((ray - 0.967) / 0.022)).exp()
+    beam * (1.4 - y / c.cy.to_f64()).clamp(0.0, 1.0)
+}
+
+// The vignette, window shafts, fog and material grain are locked to the lens.
+// Generate them just once per output, leaving the mirror samples dynamic.
+fn surface(c: Camera) -> Surface {
+    let air = Vec.with_capacity<Atmosphere>((c.w * c.h).to_u64())
+    let half = c.h.to_f64() / 2.0
+    for row in 0..c.h.to_u64() {
+        let y = row.to_f64()
+        for col in 0..c.w.to_u64() {
+            let x = col.to_f64() - c.cx.to_f64()
+            let shadow = sq(x / c.cx.to_f64()) + sq((y - half) / half)
+            let mist = (-sq(x / (c.cx.to_f64() * 0.39)) - sq((y - c.cy.to_f64()) / 71.0)).exp()
+            air.push(Atmosphere { mist, left: shaft(c, -x, y), right: shaft(c, x, y),
+                                  shade: (1.01 - 0.247 * shadow).clamp(0.50, 1.0) })
+        }
+    }
+    Surface { air, grain: grain(c.w.to_u64(), (c.h - c.cy - 1).to_u64()) }
+}
+
+priv fn illuminance(h: Hall) -> Vec<[f32; 3]> {
+    let c = h.cam
+    let plane = Vec.filled(h.pixels.len(), [0.0f32, 0.0, 0.0])
+    for p in h.lights {
+        let top = std.num.max(0i64, p.y - p.r)
+        let bottom = std.num.min(c.h, p.y + p.r)
+        let left = std.num.max(0i64, p.x - p.r)
+        let right = std.num.min(c.w, p.x + p.r)
+        if top >= bottom || left >= right { continue }
+        for row in top.to_u64()..bottom.to_u64() {
+            let dy = row.to_i64() - p.y
+            for col in left.to_u64()..right.to_u64() {
+                let dx = col.to_i64() - p.x
+                let dist = (dx * dx + dy * dy).to_f64().sqrt() / p.r.to_f64()
+                if dist >= 1.0 { continue }
+                let weight = sq(1.0 - dist)
+                let at = row * c.w.to_u64() + col
+                for ch in 0..3 {
+                    plane[at][ch] = (plane[at][ch].to_f64() + weight * p.rgb[ch]).to_f32()
+                }
+            }
+        }
+    }
+    plane
+}
+
+priv fn unpack(pixel: u32) -> [f32; 3] {
+    [(pixel>>16).to_f32(), ((pixel>>8)&255).to_f32(), (pixel&255).to_f32()]
+}
+
+priv fn add(mut rgb: [f32; 3], color: [f32; 3]) {
+    for ch in 0..3 { rgb[ch] += color[ch] }
+}
+
+// Back-project each floor pixel to the tile plane. The sill or the nearer
+// cabinet determines the reflection height. Perturb the reflected ray using
+// the ripple field before tracing it back into the illuminated architecture.
+priv fn floor(h: Hall, light: [[f32; 3]], texture: [Grain], mut marble: [[f32; 3]]) {
+    let c = h.cam
+    let first = ((c.cy + 1) * c.w).to_u64()
+    for row in (c.cy + 1).to_u64()..c.h.to_u64() {
+        let y = row.to_f64()
+        let z = c.f * c.eye / (y - c.cy.to_f64())
+        let tile = (z + c.forward).rem_euclid(1.11)
+        for col in 0..c.w.to_u64() {
+            let xi = (col.to_i64() - c.cx).abs().to_f64()
+            let x = xi * z / c.f
+            let walls = c.f / (18.0 - c.forward)
+            let edge = c.cy.to_f64() + c.eye * (if walls > xi / 3.08 { walls } else { xi / 3.08 })
+            if y < edge { continue }
+            let at = row * c.w.to_u64() + col
+            let grain = texture[at - first]
+            let sy = (2.0 * edge - y + grain.dy.to_f64()).round_ties_even().clamp(0.0, (c.h - 1).to_f64()).to_u64()
+            let sx = std.num.max(0i64, std.num.min(c.w - 1, col.to_i64() + grain.dx)).to_u64()
+            let src = sy * c.w.to_u64() + sx
+            let rgb = unpack(h.pixels[src])
+            for ch in 0..3 {
+                let lit = rgb[ch] + light[src][ch] * 1.3
+                rgb[ch] = (lit.to_f64() * grain.reflect).to_f32()
+            }
+            add(mut rgb, [11.0, 9.0, 32.0])
+            let glow = (-sq(0.7 * x)).exp()
+            for ch in 0..3 {
+                rgb[ch] = (rgb[ch].to_f64() + glow*[20.0f64, 2.0, 14.0][ch]).to_f32()
+            }
+            if x.rem_euclid(1.24) < 0.023 || tile < 0.036 {
+                for ch in 0..3 { rgb[ch] *= 0.56 }
+            }
+            if tile > 1.094 { add(mut rgb, [18.0, 7.0, 14.0]) }
+            if (x - 1.37).abs() < 0.025 || (x - 1.74).abs() < 0.023 { add(mut rgb, [98.0, 65.0, 40.0]) }
+            if (x - 1.56).abs() + (tile - 0.55).abs() * 0.32 < 0.12 { add(mut rgb, [88.0, 55.0, 39.0]) }
+            let star = x + (tile - 0.555).abs() * 0.92
+            if star < 0.51 && star > 0.47 { add(mut rgb, [67.0, 35.0, 32.0]) }
+            marble[at] = rgb
+        }
+    }
+}
+
+// Sliding box average, transposed so both passes traverse the short window
+// contiguously. Clamp the border samples to the closest point on the image.
+priv fn blur(src: [u8], w: u64, h: u64, radius: u64) -> Vec<u8> {
+    let dst = Vec.filled(src.len(), 0u8)
+    let size = (2 * radius + 1).to_u32()
+    for y in 0..h {
+        for ch in 0..3 {
+            let first = y * w * 3 + ch
+            let sum = src[first].to_u32() * (radius + 1).to_u32()
+            for i in 1..radius + 1 { sum += src[first + i * 3].to_u32() }
+            for x in 0..w {
+                dst[(x * h + y) * 3 + ch] = ((sum + radius.to_u32()) / size).to_u8()
+                let lo = if x < radius { 0u64 } else { x - radius }
+                let hi = std.num.min(x + radius + 1, w - 1)
+                sum -= src[first + lo * 3].to_u32()
+                sum += src[first + hi * 3].to_u32()
+            }
+        }
+    }
+    dst
+}
+
+priv fn dust(c: Camera, mut rgb: [u8]) {
+    let rng = particles.Rng.new(62)
+    for _ in 0..880 {
+        let z = rng.uniform(4.0, 22.0)
+        let x = rng.uniform(-3.3, 3.3)
+        let y = rng.uniform(0.19, 10.3)
+        let phase = c.t + rng.random() * TAU
+        let flash = (phase * 2.0).cos()
+        if flash <= 0.3 { continue }
+        let (u, v) = c.xy((x + 0.13 * phase.cos(), y + 0.22 * phase.sin(), z))
+        if u >= 0 && v >= 0 && u < c.w && v < c.h {
+            let i = (v * c.w + u).to_u64() * 3
+            let color = if flash > 0.96 { [255u8, 181, 128] } else { [175u8, 131, 150] }
+            for ch in 0..3 { rgb[i + ch] = color[ch] }
+        }
+    }
+}
+
+fn render(index: u64, portrait: bool, poses: [u8], lens: Surface) -> Vec<u8> {
+    let c = camera(index, portrait)
+    let offset = (index % 96) * 65536
+    let h = geometry(c, poses[offset..offset + 65536])
+    let light = illuminance(h)
+    let im = Vec.with_capacity<[f32; 3]>(h.pixels.len())
+    for p in h.pixels { im.push(unpack(p)) }
+    floor(h, light, lens.grain, mut im.view_of_mut())
+    let bright = Vec.filled(im.len() * 3, 0u8)
+    for i in 0..im.len() {
+        let air = lens.air[i]
+        for ch in 0..3 {
+            let value = im[i][ch] + light[i][ch]
+            value = (value.to_f64() + air.mist*[24.0f64, 3.0, 16.0][ch]).to_f32()
+            let tint = [5.0f64, 21.0, 49.0][ch]
+            value = (value.to_f64() + air.left * tint).to_f32()
+            value = (value.to_f64() + air.right * tint).to_f32()
+            value = (value.to_f64() * air.shade).to_f32()
+            im[i][ch] = value
+            bright[i * 3 + ch] = ((value - 86.0) * 1.36).clamp(0.0, 255.0).to_u8()
+        }
+    }
+    let w = c.w.to_u64()
+    let height = c.h.to_u64()
+    let near = blur(blur(bright, w, height, 2), height, w, 2)
+    let far = blur(blur(bright, w, height, 10), height, w, 10)
+    let out = Vec.filled(bright.len(), 0u8)
+    for i in 0..out.len() {
+        let value = (im[i / 3][i % 3].to_f64() + 0.30 * near[i].to_f64()).to_f32()
+        value = (value.to_f64() + 0.34 * far[i].to_f64()).to_f32()
+        if value > 205.0 { value -= (value - 205.0) * 0.73 }
+        out[i] = value.clamp(0.0, 255.0).to_u8()
+    }
+    dust(c, mut out.view_of_mut())
+    out
+}

@@ -1,0 +1,80 @@
+namespace scene_io
+
+// Dimensions of a procedural RGB24 frame before nearest-neighbour enlargement.
+// The 24 fps timeline ends just before the opening frame repeats.
+@derive(Copy)
+pub struct Export {
+    width: u64, height: u64, scale: u64, frames: u64, crf: u8
+}
+
+pub fn Export.verify(spec: Export, path: str, opening: [u8])
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let w = spec.width * spec.scale
+    let h = spec.height * spec.scale
+    let cmd = std.sys.command("ffprobe")
+    cmd.args = ["-v", "error", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", path.clone()]
+    let probe = std.sys.Process.run_status(cmd)?
+    if probe.status != .Code(0) || probe.stdout.trim() != "png,$w,$h" {
+        fail std.sys.io(.Invalid, "Expected a $w × $h PNG at $path")
+    }
+    let decode = std.sys.command("ffmpeg")
+    decode.args = ["-v", "error", "-xerror", "-nostdin", "-i", path.clone(), "-pix_fmt", "rgb24",
+                   "-f", "rawvideo", "pipe:1"]
+    let data = std.sys.run_bytes(decode, w*h*3 + 1024)?
+    if data.status != .Code(0) || data.truncated || data.stdout.len() != w*h*3 {
+        fail std.sys.io(.Invalid, "Could not read $path")
+    }
+    // Inspect every pixel, including the edges of each enlarged block.
+    if opening.len() != spec.width * spec.height * 3 {
+        fail std.sys.io(.Invalid, "Unexpected source frame size for $path")
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let actual = (y*w+x)*3
+            let expected = ((y/spec.scale)*spec.width + x/spec.scale)*3
+            for k in 0..3 {
+                if data.stdout[actual+k] != opening[expected+k] {
+                    fail std.sys.io(.Invalid, "$path differs from the opening frame at ($x, $y)")
+                }
+            }
+        }
+    }
+}
+
+pub fn Export.encode(spec: Export, path: str, video: bool, draw: u64 -> Vec<u8>)
+    needs { std.sys.Process, std.sys.Fs, pixel_png.Png } fails { std.sys.IoError } {
+    if !video {
+        let png = pixel_png.encode(draw(0), spec.width, spec.height, spec.scale)?
+        let file = std.sys.Fs.open(path, .CreateNew)?
+        let result = try std.sys.Fs.write_all(file, png)
+        std.sys.Fs.close(move file)?
+        result?
+        return
+    }
+    let cmd = std.sys.command("ffmpeg")
+    let scale = "scale=${spec.width*spec.scale}:${spec.height*spec.scale}:flags=neighbor"
+    cmd.args = [
+        "-v", "error", "-n", "-f", "rawvideo", "-pixel_format", "rgb24",
+        "-video_size", "${spec.width}x${spec.height}", "-framerate", "24", "-i", "pipe:0", "-an",
+        "-vf", "$scale:out_color_matrix=bt709,format=yuv420p", "-color_primaries", "bt709",
+        "-color_trc", "bt709", "-colorspace", "bt709", "-c:v", "libx264", "-preset", "veryfast",
+        "-threads", "6", "-crf", "${spec.crf}", "-movflags", "+faststart", path.clone()
+    ]
+    let child = std.sys.spawn_stdin(cmd)?
+    try {
+        for i in 0..spec.frames {
+            let pixels = draw(i)
+            if pixels.len() != spec.width * spec.height * 3 {
+                fail std.sys.io(.Invalid, "Unexpected source size for $path at frame $i")
+            }
+            child.write_all(pixels)?
+        }
+    } catch {
+        e => {
+            std.sys.PipeChild.abort(move child)
+            fail e
+        }
+    }
+    let out = std.sys.PipeChild.close(move child)?
+    if out.status != .Code(0) { fail std.sys.io(.Invalid, "Could not write $path. ${out.stderr}") }
+}

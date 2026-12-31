@@ -1,0 +1,168 @@
+namespace portraits
+
+// Keep the inner edge of the wing attached at the shoulder through the beat.
+priv fn wings(mut g: Grid, y: i32, t: f64) {
+    let edges: [(i32, i32); 8] = [(0,4), (0,7), (1,6), (1,7), (2,10), (3,9), (4,10), (5,11)]
+    let tip = nearest(2.6 * (4.0*t + 0.5).sin() + 0.75 * (2.0*t).sin())
+    for flip in [false, true] {
+        for u in 0..8 {
+            let x = if flip { 30 - u.to_i32() } else { 1 + u.to_i32() }
+            let offset = y - 6 - nearest(tip.to_f64() * (1.0 - u.to_f64() / 8.0))
+            let a = offset + edges[u].0
+            let b = offset + edges[u].1
+            g.rect(x, a, x, b, 'k')
+            if u == 0 { continue }
+            g.rect(x, a+1, x, b-1, if u < 4 { 'v' } else { 'd' })
+            g.pixel(x, a+1, if u < 3 { 'e' } else { 'l' })
+            if u >= 2 && u <= 4 { g.rect(x, a+3, x, b-1, 'd') }
+            if u == 1 || u == 3 || u == 4 { g.rect(x, a+2, x, a+3, 'p') }
+            if u == 2 { g.pixel(x, a+2, 'f') }
+        }
+    }
+}
+
+priv fn hood(mut g: Grid, role: str, y: i32) {
+    // Four facets on each cheek, ordered from shadow to glint.
+    let ink = match role {
+        "admin" => "tgac", "clients" => "mrow", "studio" => "tsuc",
+        "support" => "mrpf", "coach" => "mhhf", "hobbies" => "royw",
+        "chief-of-staff" => "vlew", _ => "dvle",
+    }
+    let radii: [i32; 19] = match role {
+        "clients" => [1,3,5,6,7,8,9,10,10,10,10,10,10,10,10,10,9,7,5],
+        "admin" => [5,7,8,9,10,10,10,10,10,10,10,10,10,10,10,9,8,6,4],
+        _ => [4,6,8,9,10,10,10,10,10,10,10,10,10,10,9,9,8,6,4],
+    }
+    for j in 0..radii.len() {
+        let a = 16 - radii[j]
+        let b = 15 + radii[j]
+        let row = y - 10 + j.to_i32()
+        g.rect(a, row, b, row, 'k')
+        if j == 0 || j == 18 { continue }
+        g.rect(a+1, row, b-1, row, ink.byte(0))
+        if j < 16 { g.rect(a+1, row, b-2, row, ink.byte(1)) }
+        if j < 13 { g.rect(a+1, row, b-3, row, ink.byte(2)) }
+        if j < 10 { g.rect(a+1, row, std.num.min(a+2, b-2), row, ink.byte(3)) }
+        if j == 1 { g.rect(a+1, row, b-2, row, ink.byte(3)) }
+        if j >= 11 && j <= 15 { g.pixel(a+1, row, ink.byte(2)) }
+        if j == 16 { g.rect(a+2, row, b-2, row, ink.byte(1)) }
+    }
+    if one_of(role, ["dot", "support", "content", "admin"]) {
+        let ear = "kk....../kLkk..../kSSLkk../kSMMLLk./kMRRMLLk/kMRpRMLL/.kMrrMLL/..kMMLL."
+            .replace("L", ink[2..3]).replace("S", ink[3..4])
+            .replace("M", ink[1..2]).replace("R", ink[0..1])
+        let top = if role == "admin" { y-11 } else { y-12 }
+        g.shape(7, top, ear)
+        g.shape(24, top, ear, true)
+    }
+}
+
+priv fn hats(mut g: Grid, role: str, y: i32, n: i32) {
+    match role {
+        "studio" => {
+            g.shape(7, y-11, "kkk....kkkk....kkk/kck....kcck....kuk/kukkkkkkuukkkkkksk/kucuuuuuuuuuuuussk/ksuuuuuuuuuuuuustk/ksttsttsttsttstttk")
+            for x in [9i32, 14, 20] {
+                g.rect(x, y-8, x+1, y-8, if n > 18 && n < 49 { 'w' } else { 't' })
+            }
+        },
+        "clients" => g.shape(11, y-12, "....kk..../...kywk.../..kyyyok../.kywooork./kywooorrmk"),
+        "hobbies" => {
+            g.shape(8, y-12, "......kkk......./.....kywyk....../....kywyyyk...../...kywyyyyok..../.kkywyyyyyyokkk./kyyyyyyyyyyyyook")
+            for flip in [false, true] {
+                g.shape(if flip { 29 } else { 2 }, y-6, "...kkkkk/kkkyyyyy/kyyyyyyy/.koyyyyy/..koyyyy/...korry", flip)
+            }
+        },
+        "chief-of-staff" => g.shape(7, y-12, "kk......kk......kk/kok....kyyk....kyk/kyok..kywwyk..kyok/kyyokkyyppyykkyyok/koyyyoypwwpyoyyyok/.kooooooppooooook./.kkkkkkkkkkkkkkkk."),
+        "content" => g.shape(6, y-10, "...kkkkkkk/..kwwwwwk./.kwwk..k../.kwk....../.kwk....k./.kwwkkkwk./..kwwwwk../...kkkk..."),
+        _ => (),
+    }
+}
+
+priv fn tuque(mut g: Grid, y: i32) {
+    let radii: [i32; 12] = [3,6,8,9,10,11,11,12,12,12,12,11]
+    for j in 1..radii.len() {
+        let row = y - 13 + j.to_i32()
+        let a = 16 - radii[j]
+        let b = 15 + radii[j]
+        g.rect(a, row, b, row, 'k')
+        if j < 11 {
+            g.rect(a+1, row, b-1, row, if j < 7 { 'm' } else { 'j' })
+            if j != 6 { g.rect(a+1, row, b-3, row, if j < 6 { 'h' } else { 'w' }) }
+            if j < 5 { g.rect(a+1, row, a+2, row, 'f') }
+        }
+    }
+    g.shape(13, y-12, ".kkkk./kwwwik/kwijjk/.kkkk.")
+    g.shape(10, y-7, "kk.......kk/.khk.k.khk./..khhhhkk../...krhrk.../....kkk....")
+}
+
+priv fn mask(mut g: Grid, role: str, y: i32) {
+    let radii: [i32; 12] = [4,7,8,9,9,9,9,9,9,8,7,5]
+    for j in 0..radii.len() {
+        let a = 16 - radii[j]
+        let b = 15 + radii[j]
+        let row = y - 5 + j.to_i32()
+        g.rect(a, row, b, row, 'k')
+        if j > 0 && j < 10 {
+            g.rect(a+1, row, b-1, row, 'n')
+            if j <= 2 { g.rect(a+2, row, b-2, row, 'b') }
+        }
+    }
+    if role == "support" {
+        for flip in [false, true] {
+            g.shape(if flip { 28 } else { 3 }, y-4, ".kkkk/kellk/kcpvk/kwpvk/kcpvk/ksrvk/ksvvk/.kkk.", flip)
+        }
+        g.shape(21, y+4, ".....kk/....kck/kkkkcck/kwwckk./.kkk...")
+    }
+    if role == "coach" { tuque(mut g, y) }
+}
+
+// The eyes blink a tick apart. Their gaze follows the moving prop.
+priv fn face(mut g: Grid, role: str, name: str, phase: i32, n: i32, y: i32) {
+    let happy = pulse(n, 33, 68) > 0.43
+    let look = if role == "dot" || role == "support" { -nearest(pulse(n, 9, 34)) }
+               else if role == "content" && n >= 12 && n < 46 { nearest((n-28).to_f64()/15.0) }
+               else { nearest(pulse(n, 7, 38)) }
+    let eyes = if one_of(role, ["studio", "admin", "content", "coach"]) { "c" } else { "p" }
+    for side in [0i32, 1] {
+        let j = (n + side + phase % 7) % 80
+        let close = std.num.min((j-12).abs(), (j-64).abs())
+        let x = 10 + 8*side + look
+        let row = if role == "coach" { y-3 } else { y-3-side }
+        if (name == "dot" && side == 1 && n > 35 && n < 45) || close < 2 {
+            g.shape(x, row+2, ".EEE/EE..".replace("E", eyes))
+        } else if happy && !one_of(name, ["dot", "drill", "study", "chief-of-staff"]) {
+            g.shape(x, row+1, ".EE./EwEE/E..E".replace("E", eyes))
+        } else {
+            let pattern = if close > 2 { "wE../wEE./.EE./..E." } else { "..../.EE./.EE./..E." }
+            g.shape(x, row, pattern.replace("E", eyes))
+        }
+    }
+    for x in [8i32, 21] {
+        let shade: u8 = if one_of(role, ["support", "dot", "coach", "hobbies"]) { 'r' } else { 'm' }
+        g.rect(x, y+1, x+1, y+1, shade)
+    }
+    let mouth = if happy || (name == "talk" && n%12 < 6) { "wwwwww/.wkkw./..pp.." } else { "wwwwww/.w..w." }
+    g.shape(13, y+2, mouth)
+}
+
+fn pose(index: u64, tick: u64) -> Grid {
+    let name = NAMES[index]
+    let team = one_of(name, ["coach", "study", "talk", "goal", "drill"])
+    let role = if team { "coach" } else { name.clone() }
+    let n = (tick % 80).to_i32()
+    let t = 2.0 * std.f64.PI * n.to_f64() / 80.0
+    let y = 14 - nearest(0.78 * (2.0*t).sin())
+    let g = Grid.new()
+    if !team { wings(mut g, y, t) }
+    // Velvet collar and faceted clasp.
+    g.shape(7, y+6, "..kkkkkkkkkkkkkk../.kmrrmmkkkkmmrrmk./.krpprmmmmmmrpprk./.kpmrrrmmmmrrrmpk./.kmbbdrpkkprdbbmk./kkbbbdkkppkkdbbbkk/kbbbdkkpwwpkkdbbbk/kdkkk.krpprk.kkkkk/k.....kkrmkk.....k/.......kkkk.......")
+    hood(mut g, role, y)
+    hats(mut g, role, y, n)
+    mask(mut g, role, y)
+    face(mut g, role, name, index.to_i32()*3, n, if team { y+2 } else { y })
+    if one_of(role, ["dot", "admin", "support"]) {
+        g.star(15, y-7, if role == "admin" { 'y' } else { 'c' }, if n > 32 && n < 40 { 3 } else { 2 })
+    }
+    props(mut g, name, n, t)
+    g
+}

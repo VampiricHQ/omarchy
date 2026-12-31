@@ -1,0 +1,95 @@
+namespace vault
+
+// See LICENSE-PCG and LICENSE-NumPy for the original sampler credits.
+// A fixed PCG64 stream with seed 824 gives the polished floor its grain.
+// One independent sample field is prepared per orientation, never per frame.
+// State is the expanded seed, split into words for the 128-bit recurrence.
+priv struct Noise {
+    hi: u64, lo: u64,
+    x: Vec<f64>, density: Vec<f64>
+}
+
+priv const TAIL: f64 = 3.654152885361009
+priv const AREA: f64 = 0.004928673233974655
+priv const UNIT: f64 = 4503599627370496.0
+
+priv fn Noise.new() -> Noise {
+    // Equal-area horizontal strips of the unnormalised Gaussian.
+    let x = Vec.filled<f64>(256, 0.0)
+    let density = Vec.filled<f64>(256, 1.0)
+    x[255] = TAIL
+    density[255] = (-0.5 * TAIL * TAIL).exp()
+    x[0] = AREA / density[255]
+    for j in 1..255 {
+        let i = 255 - j
+        density[i] = density[i + 1] + AREA / x[i + 1]
+        x[i] = (-2.0 * density[i].ln()).sqrt()
+    }
+    Noise { hi: 0x95abdb57ed6989cc, lo: 0x62fe595966a2b88c, x, density }
+}
+
+priv fn Noise.next(mut g: Noise) -> u64 {
+    let product = g.lo.mul_wide(0x4385df649fccf645)
+    let cross = g.hi.wrapping_mul(0x4385df649fccf645).wrapping_add(g.lo.wrapping_mul(0x2360ed051fc65da4))
+    g.lo = product.lo.wrapping_add(0x1eb80eaa9496febb)
+    let carry = if g.lo < product.lo { 1u64 } else { 0u64 }
+    g.hi = product.hi.wrapping_add(cross).wrapping_add(0xf1670ef4a05b3c08).wrapping_add(carry)
+    (g.hi ^ g.lo).rotate_right(g.hi >> 58)
+}
+
+priv fn Noise.unit(mut g: Noise) -> f64 {
+    (g.next() >> 11).to_f64() / (2.0 * UNIT)
+}
+
+// 256-strip Ziggurat normal sampling. The low byte selects a strip.
+// The next bit is the sign and the next 52 bits are a horizontal position.
+priv fn Noise.normal(mut g: Noise) -> f64 {
+    loop {
+        let bits = g.next()
+        let i = bits & 255
+        let distance = (bits >> 9) & 0xfffffffffffff
+        let x = g.x[i] * (distance.to_f64() / UNIT)
+        let signed = if (bits & 256) == 0 { x } else { -x }
+        if i == 0 {
+            if x < TAIL { return signed }
+            loop {
+                let u = -(-g.unit()).log1p() / TAIL
+                let v = -(-g.unit()).log1p()
+                if 2.0 * v > u * u {
+                    return if (distance & 256) == 0 { TAIL + u } else { -(TAIL + u) }
+                }
+            }
+        }
+        if i > 1 && x < g.x[i - 1] { return signed }
+        let y = g.density[i] + (g.density[i - 1] - g.density[i]) * g.unit()
+        if y < (-0.5 * x * x).exp() { return signed }
+    }
+}
+
+@derive(Copy)
+struct Grain { dx: i64, dy: i64, reflect: f64 }
+
+fn grain(width: u64, rows: u64) -> Vec<Grain> {
+    let g = Noise.new()
+    let row = Vec.new<f64>()
+    for _ in 0..rows { row.push(g.normal()) }
+    let samples = Vec.with_capacity<Grain>(width * rows)
+    for i in 0..width * rows {
+        let dx = (row[i / width] * 2.3 + g.normal() * 0.6).round_ties_even().to_i64()
+        samples.push(Grain { dx, dy: 0, reflect: 0.0 })
+    }
+    for i in 0..width * rows {
+        samples[i].dy = (row[i / width] * 3.0 + g.normal() * 2.0).round_ties_even().to_i64()
+    }
+    for i in 0..width * rows {
+        samples[i].reflect = (0.34 + 0.05 * row[i / width] + 0.038 * g.normal()).clamp(0.06, 0.7)
+    }
+    samples
+}
+
+test "the polished floor keeps the same grain on every frame" {
+    let g = Noise.new()
+    for value in [-1.4005375410133196f64, -1.488238719245512, -0.11506950055255409, -1.2494111237630627] {
+        assert (g.normal() - value).abs() < 1e-10
+    }
+}

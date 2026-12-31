@@ -1,0 +1,11 @@
+namespace particles
+
+test "the snowfield preserves the original sequence of interleaved draws" {
+    let rng = Rng.new(73)
+    assert rng.below(640) == 286
+    assert rng.below(384) == 62
+    assert rng.uniform(0.0, 2.0 * std.f64.PI) == 3.155041457523572
+    assert rng.below(5) == 4
+    assert rng.below(640) == 187
+    assert rng.below(384) == 236
+}

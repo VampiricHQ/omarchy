@@ -1,0 +1,95 @@
+namespace vault
+
+priv const USAGE: str = "blood run --release --offline -- (--output DIR [--stills] | --verify DIR)"
+
+priv struct Options { dir: str, verify: bool, stills: bool }
+
+priv fn options(args: [str]) -> Options fails { std.sys.IoError } {
+    let out = Options { dir: "", verify: false, stills: false }
+    let i = 0u64
+    while i < args.len() {
+        let arg = args[i]
+        i += 1
+        if arg == "--stills" && !out.stills {
+            out.stills = true
+            continue
+        }
+        if (arg != "--output" && arg != "--verify") || !out.dir.is_empty() ||
+           i == args.len() || args[i].is_empty() || args[i].starts_with("--") {
+            fail std.sys.io(.Invalid, USAGE)
+        }
+        out.dir = args[i].clone()
+        out.verify = arg == "--verify"
+        i += 1
+    }
+    if out.dir.is_empty() || (out.stills && out.verify) { fail std.sys.io(.Invalid, USAGE) }
+    out
+}
+
+priv fn output(portrait: bool) -> scene_io.Export {
+    let c = camera(0, portrait)
+    scene_io.Export { width: c.w.to_u64(), height: c.h.to_u64(), scale: 4, frames: FRAMES, crf: 21 }
+}
+
+fn verify(path: str, portrait: bool, opening: [u8]) needs { std.sys.Process } fails { std.sys.IoError } {
+    output(portrait).verify(path, opening)?
+}
+
+priv fn encode(path: str, portrait: bool, video: bool, poses: [u8], lens: Surface)
+    needs { std.sys.Process, std.sys.Fs, pixel_png.Png } fails { std.sys.IoError } {
+    output(portrait).encode(path, video) { i => render(i, portrait, poses, lens) }?
+}
+
+priv fn run(args: [str]) needs { std.sys.Process, std.sys.Stdio, std.sys.Fs, pixel_png.Png } fails { std.sys.IoError } {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        std.sys.Stdio.write_out("$USAGE\nUse a new output folder for The Vault. The verifier checks both orientations.\n")?
+        return
+    }
+    let opts = options(args)?
+    if !opts.verify { std.sys.Fs.make_dir_all(opts.dir)? }
+    let root = std.sys.Fs.resolve(opts.dir)?
+    let dirs = [root.clone(), "$root/portraits"]
+    if !opts.verify {
+        for dir in dirs {
+            if std.sys.Fs.exists("$dir/10-vault.png")? ||
+               (!opts.stills && std.sys.Fs.exists("$dir/loops/10-vault.mp4")?) {
+                fail std.sys.io(.Exists, "Choose a fresh output directory. Found Vault artwork under $dir")
+            }
+        }
+    }
+    let poses = beacon()?
+    for i in 0..2 {
+        let dir = dirs[i]
+        let portrait = i == 1
+        let lens = surface(camera(0, portrait))
+        let png = "$dir/10-vault.png"
+        if opts.verify {
+            verify(png, portrait, render(0, portrait, poses, lens))?
+            std.sys.Stdio.write_out("Verified $png\n")?
+            continue
+        }
+        std.sys.Fs.make_dir_all(dir)?
+        encode(png, portrait, false, poses, lens)?
+        std.sys.Stdio.write_out("$png\n")?
+        if !opts.stills {
+            let movie = "$dir/loops/10-vault.mp4"
+            std.sys.Fs.make_dir_all("$dir/loops")?
+            encode(movie, portrait, true, poses, lens)?
+            std.sys.Stdio.write_out("$movie\n")?
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, pixel_png.Png } {
+        try {
+            run(std.os.args())?
+            0
+        } catch {
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("$path (${kind.message()})")
+                1
+            }
+        }
+    }
+}

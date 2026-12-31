@@ -60,22 +60,44 @@ out=$(mktemp -d)
 
 Omit `12-flight` to build all four scenes, or substitute `13-terminal`, `14-skyfall` or `15-sanctum`. For a single still in both orientations, put `--frame 0` before the scene name. Choose a frame between 0 and 287.
 
-## Original artwork sources
+## Rebuild Twilight, Midnight and The Vault
 
-The [castle renderer](render.py) builds Twilight and Midnight from layers. [The Vault renderer](vault.py) projects the architecture, racks and lanterns in perspective for each frame. It uses the animated Hemocortex bar icon as the stained glass centrepiece. The remaining eight scenes ship as finished artwork. To refresh The Cathedral, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above, using the `11-cathedral` filename stem.
+The [castle renderer](castle/) builds Twilight and Midnight from nine layers. [The Vault renderer](vault/) projects the architecture, racks and lanterns in perspective for each frame. Its stained glass uses 96 poses of the Hemocortex beacon. The camera moves down the aisle and back, so the near cabinets travel farther across the screen than the distant window.
 
-Run these commands from the repository root with [uv](https://docs.astral.sh/uv/), FFmpeg with libx264 and ffprobe. Python dependencies are declared in each script. The example writes to a temporary folder and leaves the installed artwork intact.
+Run these commands from the repository root with Blood 0.0.28, libpng, FFmpeg with libx264 and animated WebP decoding, and ffprobe. The renderers require an output folder and refuse to overwrite existing results. Each command produces a desktop still, portrait still and both silent loops per scene.
 
 ```sh
 out=$(mktemp -d)
-uv run motion/render.py --output "$out"
-uv run motion/vault.py --output "$out"
-uv run motion/verify.py "$out"
+(cd motion/castle && blood run --release --offline -- --output "$out")
+(cd motion/vault && blood run --release --offline -- --output "$out")
+./motion/verify --sources "$out"
 ```
 
-The optional `uv run motion/verify.py` command compares Twilight, Midnight and The Vault with the original source frames and tests the camera movement in The Vault before calling the Blood verifier. To explore a castle scene, use `--stills` or `--only 2-midnight` with the renderer. Omitting `--output` from the Python renderers replaces the matching files in [backgrounds](../backgrounds/).
+Use `--only 1-twilight` or `--only 2-midnight` with the castle renderer to select one scene. Both renderers accept `--stills` to skip encoding videos. For a stills-only export, replace `--output` with `--verify` in the matching renderer command to check every pixel against the source.
+
+Run `./motion/verify --sources` to compare the published 4K stills with the three source drawings and check all finished videos and bar animations. Pass a folder to check just the scenes you rebuilt. The [Blood workspace](workspace.blood) also tests the camera movement, particle positions, animation phases and exact return to the first frame.
+
+```sh
+(cd motion && blood test --release --offline --engine native)
+```
+
+## Rebuild Grok Bot portraits
+
+The [portrait renderer](portraits/) draws each character on a 32 × 32 grid. It writes SVG artwork, PNG stills and four-second GIFs with 80 ticks at 256 and 1024 px. The verifier uses FFmpeg with librsvg to decode the finished files independently and check colours, transparency, timing and continuous playback.
+
+```sh
+out=$(mktemp -d)
+(cd motion/portraits && blood run --release --offline -- render "$out")
+(cd motion/portraits && blood run --release --offline -- verify "$out")
+```
+
+For a subset, append names such as `dot studio` to both commands. To check the published pack, run `(cd motion/portraits && blood run --release --offline -- verify ../../grok-bot)`. The recovery manifest also includes the [upload guide](../grok-bot/README.md). The renderer only writes artwork.
 
 ## Artwork
+
+The other eight scenes ship as finished artwork. To refresh The Cathedral, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above using the `11-cathedral` filename stem.
+
+The Vault includes drawing and sampling algorithms adapted from [Pillow](vault/LICENSE-Pillow), [NumPy](vault/LICENSE-NumPy) and [PCG](vault/LICENSE-PCG). The Blood implementations run locally without those packages.
 
 The [nine editable layers](../artwork/) come from the [Vampiric Web castle illustration](https://github.com/VampiricHQ/web/blob/b06730eb9a792342bcc626e86e5a0973c1188a0a/site/art/castle.png) and its [source](https://github.com/VampiricHQ/web/blob/b06730eb9a792342bcc626e86e5a0973c1188a0a/site/art/castle.py). The source groups the island, bridge, windows and shoreline together. The original website shading is omitted to leave room for a wider sky and a different crop on each screen. The renderer uses these layers locally and requires no remote artwork or font files.
 

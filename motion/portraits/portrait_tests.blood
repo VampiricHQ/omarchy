@@ -1,0 +1,90 @@
+namespace portraits
+
+// SHA-256 of each original 80-tick sequence, concatenated at 32 × 32 RGBA.
+// This guards every pose and hold independently of both file encoders.
+test "all 1040 poses still match the original artwork" {
+    let reference: [str; 13] = [
+        "a34bbfdc725a81e8267ac7590137d84e7d9a0fc3a8b3136bfe1b25ff8ddec585", // dot
+        "d364eeeea978c5e1aab600130ca6bd8f3f1b2de4efa4b9bcea5be371cfd842a9", // admin
+        "d9d3f7da45b74570489f6c3b19001e355738126f0e9dfcebc299c822266c4ff5", // clients
+        "d85bc73cd5e60c91bdeebe8a2e168c54214e3a3cef520607a4625f46b57da20c", // studio
+        "e90ffc8e0b86fa561b58b521623dec6001bf12c64ad647a3de19aba0ec82c008", // content
+        "06d04aa1b135e0993c0432483f195c011e8ede1c58a43d8faf09426c130b4102", // support
+        "81a8e49b087926a7b59020ff232b708ce8fe413d5edbceb1c5106979a2251827", // coach
+        "a6d42f8b839b148445ec7cd12627ddd92c7cf9cddf30925824d6c5c11f074b20", // hobbies
+        "0b69d73bdc5ddbd4aee33889b7b4dd8a01d7968698e8b7a1923fd32b020b4437", // chief-of-staff
+        "144af2efd7198ca55e4c7e956551c49438f4dcf2018d7e99746db4d9932f303b", // drill
+        "4425c2ad8cd116ffd7ddb4cd17fbcb5b1cfde41eb7a4e9507cabfb3fdfedae58", // study
+        "4e823d54715f3658b2470ef0a0ca62c3ae9869b4045072cfac31543e45c9ea29", // talk
+        "764bf0c468d102d4fa5401faefe9e1298992f1d735d5b810d7c1e479abe356d8", // goal
+    ]
+    for i in 0..NAMES.len() {
+        let data = std.bytes.Bytes.with_capacity(80*4096)
+        for tick in 0..80 { data.push_bytes(pose(i, tick).rgba(1)) }
+        assert std.enc.hex_str(std.crypto.sha256(data)) == reference[i]
+        assert pose(i, 0).cells == pose(i, 80).cells
+    }
+}
+
+priv fn shipped_pack() -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists("workspace.blood")? { "../grok-bot" } else { "../../grok-bot" }
+}
+
+test "the complete artwork pack remains byte compatible with the published recovery manifest" {
+    provide { std.sys.Host, pixel_png.Png } {
+        let temp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close(move temp)?
+        let dir = temp.path()
+        let pack = shipped_pack()?
+        dispatch(["render", dir.clone()])?
+        for name in NAMES {
+            for path in ["$name.svg", "$name.png", "$name.gif", "1024/$name.png", "1024/$name.gif"] {
+                assert std.sys.Fs.read("$dir/$path")? == std.sys.Fs.read("$pack/$path")?
+            }
+        }
+    }
+}
+
+test "an encoded loop has the right palette, durations, transparency and disposal" {
+    provide { std.sys.Host } {
+        let frames = Vec.new<Grid>()
+        for tick in 0..80 { frames.push(pose(0, tick)) }
+        let loop_data = gif(frames, 256)
+        assert repeats(loop_data)
+        let pack = shipped_pack()?
+        assert loop_data == std.sys.Fs.read("$pack/dot.gif")?
+        assert svg(frames[0], "dot") == std.sys.Fs.read_text("$pack/dot.svg")?
+        // The first frame has a 16-entry palette, then the loop extension.
+        loop_data[13+16*3+16] = 1
+        assert !repeats(loop_data)
+        assert !repeats(loop_data.view_of()[..50])
+    }
+}
+
+test "reject a timing change, a broken first frame or an incorrect frame count" {
+    let header = "#tb 0: 1/100\n#dimensions 0: 256x256\n"
+    let first = std.enc.hex_str(std.crypto.sha256(pose(0, 0).rgba(8)))
+    let report = "${header}0, 0, 0, 5, 262144, $first\n"
+    validate("dot.png", report, 0, 256, false)?
+    assert (try validate("dot.png", report, 1, 256, false)).is_err()
+    assert (try validate("dot.png", report, 0, 1024, false)).is_err()
+    assert (try validate("dot.gif", report, 0, 256, true)).is_err()
+    let long_hold = "${header}0, 0, 0, 400, 262144, $first\n"
+    assert (try validate("dot.gif", long_hold, 0, 256, true)).is_err()
+    let brief = "${header}0, 0, 0, 4, 262144, $first\n"
+    assert (try validate("dot.gif", brief, 0, 256, true)).is_err()
+}
+
+test "a late conflict prevents even the first portrait from being replaced" {
+    provide { std.sys.Host, pixel_png.Png } {
+        let temp = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close(move temp)?
+        let path = temp.path()
+        std.sys.Fs.make_dir_all("$path/1024")?
+        std.sys.write_text("$path/1024/goal.gif", "original")?
+        assert (try dispatch(["render", path.clone()])).is_err()
+        assert std.sys.Fs.read_text("$path/1024/goal.gif")? == "original"
+        assert !std.sys.Fs.exists("$path/dot.svg")?
+        assert (try dispatch(["render", path.clone(), "../dot"])).is_err()
+    }
+}

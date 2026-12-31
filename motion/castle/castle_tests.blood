@@ -1,0 +1,60 @@
+namespace castle
+
+test "both castle timelines close exactly and all four 4K stills match their procedural source" {
+    provide { std.sys.Host } {
+        for name in NAMES {
+            let scene = prepare(name == NAMES[1])?
+            let opening = frame(scene, 0)
+            assert opening == frame(scene, FRAMES)
+            verify("${repository()?}/backgrounds/$name.png", opening, scene.dark, false)?
+            verify("${repository()?}/backgrounds/portraits/$name.png", opening, scene.dark, true)?
+        }
+    }
+}
+
+test "the original mid-flight and final frame pixels survive both crops" {
+    provide { std.sys.Host } {
+        // RGB24 hashes of the uncompressed source at ticks 97 and 287.
+        let expected: [[str; 4]; 2] = [
+            [
+                "51161034b4390ffd335a71592ea429b81bb5b50e3a12e7d335197bec20364267",
+                "7f71bd10d9bce37249608443f0dcba26b7f2436783a9e51b745b4dea51f00f39",
+                "8e6a0d0730b7f25b247cb58d2fc496b6d4352b6a5db4786fe27eb6153e6797fb",
+                "2af9f44c97d7db25fdf14c86f63800bfd64e5e7149e153384725b1ae978ae7ab"
+            ],
+            [
+                "7df084fa4781312f72e6b17926707f09ba1c94e6a5570f76eb30f60509387556",
+                "f663d39b63d600eb1e7f3ffee210452da53f4975a95699e94f5274cdb38f763c",
+                "4948dcddae95fb719df939689500c69f2b6fa14792ef0e5c48a030cf48262d03",
+                "0b4ac8e959340ac7273931300525a8936c1945b4fb462362712cf597be439927"
+            ]
+        ]
+        let samples: [u64; 2] = [97, 287]
+        for i in 0..2 {
+            let scene = prepare(i == 1)?
+            for j in 0..samples.len() {
+                let image = frame(scene, samples[j])
+                for p in 0..2 {
+                    let pixels = crop_rgb(image, window(scene.dark, p == 1))
+                    assert std.enc.hex_str(std.crypto.sha256(pixels)) == expected[i][j*2+p]
+                }
+            }
+        }
+    }
+}
+
+test "rendering requires a destination and never overwrites existing scenes" {
+    provide { std.sys.Host, pixel_png.Png } {
+        let dir = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close(move dir)?
+        let root = dir.path()
+        let path = "$root/2-midnight.png"
+        std.sys.write_text(path, "preserve")?
+        assert (try run(["--output", root.clone(), "--stills"])).is_err()
+        assert !std.sys.Fs.exists("$root/1-twilight.png")?
+        assert std.sys.Fs.read_text(path)? == "preserve"
+        assert (try options(["--output", root.clone(), "--only", "../oops"])).is_err()
+        assert (try options(["--output", root.clone(), "--verify", root.clone()])).is_err()
+        assert (try options(["--stills"])).is_err()
+    }
+}

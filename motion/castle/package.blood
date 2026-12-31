@@ -1,0 +1,5 @@
+Package {
+    name: "castle"
+    entry: "castle.main"
+    deps: [Dep { name: "particles" }, Dep { name: "scene_io", allow_ffi: true }, Dep { name: "pixel_png", allow_ffi: true }]
+}

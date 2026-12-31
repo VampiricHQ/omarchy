@@ -1,0 +1,33 @@
+namespace castle
+
+@derive(Copy)
+struct Window { x: u64, y: u64, w: u64, h: u64 }
+
+// Both crops come from the same animated frame. Midnight moves the moon
+// left and uses a closer landscape view of the keep.
+priv fn window(dark: bool, portrait: bool) -> Window {
+    if portrait { Window { x: if dark { 191 } else { 219 }, y: 0, w: 216, h: H } }
+    else if dark { Window { x: 40, y: HEAD - 21, w: 480, h: 270 } }
+    else { Window { x: 0, y: 24, w: W, h: 360 } }
+}
+
+fn crop_rgb(img: Image, area: Window) -> Vec<u8> {
+    let tint: [f64; 3] = [14.0, 13.0, 32.0]
+    let buffer = Vec.zeroed_u8(area.w*area.h*3)
+    let dx = 2.0 / (area.w-1).to_f64()
+    let dy = 2.0 / (area.h-1).to_f64()
+    for y in 0..area.h {
+        let v = y.to_f64() * dy - 1.0
+        for x in 0..area.w {
+            let u = x.to_f64() * dx - 1.0
+            let shade = 0.46 * (u*u + 0.52*(v*v) - 0.54)
+            let src = img.pixels[(area.y+y)*W + area.x+x].rgb
+            for k in 0..3 {
+                let c = src[k].to_f64()
+                buffer[(y*area.w+x)*3+k] = if shade <= 0.0 { src[k] }
+                    else { (c + (tint[k]-c)*shade).round_ties_even().to_u8() }
+            }
+        }
+    }
+    buffer
+}

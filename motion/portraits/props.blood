@@ -1,0 +1,112 @@
+namespace portraits
+
+// Each prop is drawn over the costume. The timeline is 80 ticks at 50 ms.
+fn props(mut g: Grid, name: str, n: i32, t: f64) {
+    match name {
+        "dot" => {
+            g.star(3, 4, 'c', 2 + nearest(pulse(n, 0, 32)))
+            g.star(27, 22, 'p', 2 + nearest(pulse(n, 41, 70)))
+            if n > 35 && n < 54 { g.shape(26, 5-(n-35)/7, "p.p/ppp/.r.") }
+        },
+        "admin" => {
+            // A coin turns edge-on as a wave of light crosses the keypad.
+            let y = 21 - nearest(4.0 * pulse(n, 12, 39))
+            let width = nearest(3.0 * (t*2.0).cos().abs())
+            let radius = std.num.max(1, width)
+            g.rect(8-radius, y, 6+radius, y+6, 'k')
+            g.rect(7-radius, y+1, 7+radius, y+5, 'k')
+            g.rect(8-radius, y+1, 6+radius, y+5, 'o')
+            if width >= 2 { g.shape(6, y+1, ".w./ywy/yoy/yoy/.y.") }
+            g.shape(18, 18, ".kkkkkkkkk./klllllllldk/klkkkkkkkdk/klkacccckdk/klkkkkkkkdk/klvvvvvvvdk/klwwiwwipdk/kljjijjirdk/klvvvvvvvdk/klwwiwwipdk/kljjijjirdk/.kkkkkkkkk.")
+            let x = 20 + (n / 5 % 3) * 3
+            if n > 5 && n < 45 { g.rect(x, 24, x+1, 25, 'y') }
+            if n > 38 && n < 64 { g.shape(21, 20, "....a/...a./a.a../.a...") }
+        },
+        "clients" => {
+            let y = 20 - nearest(2.0 * pulse(n, 21, 42))
+            g.shape(15, y, "....kkkkkkk..../....kwwwiwk..../.kkkkkkkkkkkkk./kelllllllllvvvk/klvvvvvvvvvvvdk/klvvvvvvvvvvvdk/kkkddkyyykddkkk/kddddkywokddddk/kbbbbkkkkkbbbbk/.kkkkkkkkkkkkk.")
+            if n > 13 && n < 38 { g.shape(18, y-3, "kkkkkkkkk/kwwwwwwik/kwsssswik/kwwwwwwik/kkkkkkkkk") }
+            g.star(5, 4, 'c', 2 + nearest(pulse(n, 42, 65)))
+        },
+        "studio" => {
+            g.shape(15, 19, ".kkkkkkkkkkkkk./kcccccccccccssk/ksksssssssssusk/kkkkkkkkkkkkkkk/klbbbbbbbbbbbdk/klbaabbppbbbbdk/klbbbbbbbbbcbdk/klbccccbbbbbbdk/klbbbbbbbbbbbdk/.kkkkkkkkkkkkk.")
+            if n > 24 && n < 56 { g.rect(18, 24, 24, 24, 'p') }
+            g.shape(23-nearest(3.0*pulse(n, 9, 43)), 23-nearest(2.0*pulse(n, 11, 41)), "kk..../kwk.../kwwk../kwwwk./kwwwwk/kwkkkk/kk....")
+        },
+        "content" => {
+            g.shape(7, 21, ".kkkkkkkkkkkkk./kwwwwwwwwwwwwik/kwwwwwwwwwwwwik/kwwwwwwwwwwwwik/kwwwwwwwwwwwwik/kwwwwwwwwwwwwik/kwwwwwwwwwwwwik/kijjjjjjjjjjjjk/.kkkkkkkkkkkkk.")
+            let step = nearest(9.0 * pulse(n, 3, 63))
+            g.rect(10, 26, 17, 26, 'j')
+            for i in 0..step+1 { g.pixel(10+i, 24+i%2, 'd') }
+            g.shape(11+step, 17, ".......kk/......kwk/.....kwpk/....kwppk/...kwppk./..kwprk../..kprk.../.kykk..../kkk......")
+            g.star(27, 4, 'c', 2 + nearest(pulse(n, 32, 61)))
+        },
+        "support" => {
+            for start in [0i32, 27] {
+                if start <= n && n < start+40 {
+                    g.shape(if start == 0 { 24 } else { 2 }, 4-(n-start)/12, ".p..p./pfpppp/pppppr/.pppr./..pr..")
+                }
+            }
+            for i in 0i32..5 {
+                let h = 1 + nearest((1.1 + 0.95*(5.0*t + i.to_f64()*1.7).sin()) * pulse(n, 5, 65))
+                g.rect(11+i*2, 26-h, 11+i*2, 26+h, if i%2 == 1 { 'c' } else { 'p' })
+            }
+        },
+        "hobbies" => {
+            g.shape(13, 21, ".kkkkkkk./kpiiiiiik/kpkkkklik/kpklklkik/kpklllkik/kpkkkklik/kpiiiiiik/.kkkkkkk.")
+            g.shape(19, 19-nearest(2.0*pulse(n, 12, 49)), ".kkkkkkkk./kwwwwwwwik/kwppwwpwik/kwppwppwik/kwwppppwik/kwwwppwwik/kwwwwwwwik/kiiiiiiiik/.kkkkkkkk.")
+            g.star(4, 23, 'c', 2 + nearest(pulse(n, 34, 64)))
+        },
+        "chief-of-staff" => {
+            g.rect(15, 21, 16, 26, 'w')
+            g.rect(6, 24, 25, 24, 'w')
+            for j in 0..3 {
+                let x = 4 + j.to_i32()*9
+                let start = j.to_i32()*15
+                let h = nearest(pulse(n, start+1, start+29) * 2.0)
+                g.rect(x+2, 24, x+2, 26, 'w')
+                let badge = ".kkkk./kLLLLk/kwLLwk/kMMMMk/.kkkk."
+                    .replace("L", "acp"[j..j+1]).replace("M", "gsr"[j..j+1])
+                g.shape(x, 25-h, badge)
+            }
+            g.star(3, 4, 'y', 2 + nearest(pulse(n, 48, 70)))
+        },
+        "coach" => {
+            g.shape(13, 22, ".kkkkkkkkkk./kwccccwwcck./kwjjjkkkkkk./kijjjk....../.kkkk.......")
+            if (n > 5 && n < 20) || (n > 26 && n < 45) { g.shape(25, 19, "..c../.c.../...../.ccc./...../.c.../..c..") }
+        },
+        "study" => {
+            g.shape(7, 21, ".kkkkkkk..kkkkkkk./kwwwwwwwkkwwwwwwwk/kwjjjjjwijkwjjjjjk/kwjjjjjwijkwjjjjjk/kwwwwwwwijkwwwwwwk/kwjjjjjwijkwjjjjjk/kwwwwwwwijkwwwwwwk/khhhhhhhrrhhhhhhhk/.kkkkkkkkkkkkkkkk.")
+            if n > 14 && n < 46 {
+                let u = nearest(6.0 * ((n-14).to_f64()*std.f64.PI/32.0).cos())
+                for j in 0..u.abs()+1 {
+                    let x = if u > 0 { 16+j } else { 16-j }
+                    g.rect(x, 21-j/3, x, 27-j/3, if u > 0 { 'w' } else { 'i' })
+                }
+            }
+        },
+        "drill" => {
+            g.shape(15, 20, ".kkkkkkkkkkkkk./kbbbbwwwwwbbbbk/kwwwwwwwwwwwwik/kwhwhwwwwwwwwik/kwwhwwwwwwwwwik/kwhwhwwwwwwwwik/kwwwwwwwwwwwwik/kwwwwwwwwwwwwik/kiiiiiiiiiiiiik/.kkkkkkkkkkkkk.")
+            for j in 0..nearest(7.0*pulse(n, 0, 74))+1 { g.pixel(19+j, 26-j/2, 's') }
+            if n > 24 && n < 52 { g.shape(24, 23, "sss/..s/..s") }
+        },
+        "talk" => {
+            g.shape(20, 2, ".kkkkkkkk./kwwwwwwwik/kwwwwwwwik/kwwwwwwwik/kwwwwwwwik/kwiiiiiikk/kwkkkkkk../kk........")
+            for j in 0i32..3 {
+                if (n+21)%40 > j*7 { g.pixel(22+2*j, 5, 'r') }
+            }
+        },
+        "goal" => {
+            g.shape(10, 22-nearest(2.0*pulse(n, 15, 58)), "kkkkkkkkkkkk/koyywwyyyyok/kkoyyyyyookk/..kooyyook../...kkyykk.../....kook..../..kkkyykkk../..kyyyyook../..kkkkkkkk..")
+            let x: [i32; 6] = [3,28,7,24,3,28]
+            for i in 0..x.len() {
+                let u = (n+i.to_i32()*7)%40
+                if u < 33 {
+                    let y = if i == 2 || i == 3 { 3 + u/8 } else { 3 + u*2/3 }
+                    g.star(x[i], y, "ypac".byte(i%4), if u > 6 && u < 24 { 2 } else { 1 })
+                }
+            }
+        },
+        _ => (),
+    }
+}

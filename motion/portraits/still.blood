@@ -1,0 +1,33 @@
+namespace portraits
+
+// A horizontal run becomes one subpath. Group by first colour occurrence
+// so every colour remains editable as a single SVG path.
+fn svg(g: Grid, name: str) -> str {
+    let title = if name == "chief-of-staff" { "Chief of Staff" }
+                else { "${std.text.ascii_upper_str(name[..1].clone())}${name[1..].clone()}" }
+    let paths = Vec.filled<str>(128, "")
+    let keys = Vec.new<u8>()
+    for y in 0..32 {
+        let x = 0u64
+        while x < 32 {
+            let symbol = g.cells[y*32+x]
+            let end = x+1
+            while end < 32 && g.cells[y*32+end] == symbol { end += 1 }
+            if symbol != '.' {
+                let at = symbol.to_u64()
+                if paths[at].is_empty() { keys.push(symbol) }
+                let w = end-x
+                paths[at].push("M$x ${y}h${w}v1h-${w}z")
+            }
+            x = end
+        }
+    }
+    let text = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="256" height="256" shape-rendering="crispEdges"><title>"#
+    text.push("$title</title>")
+    for key in keys {
+        let hex = ""
+        std.text.push_hex_u64(mut hex, (colour(key) >> 8).to_u64(), 6)
+        text.push("<path fill=\"#$hex\" d=\"${paths[key.to_u64()]}\"/>")
+    }
+    "${text}</svg>\n"
+}

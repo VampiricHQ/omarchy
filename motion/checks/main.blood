@@ -98,15 +98,54 @@ fn check_video(folder: str, name: str, portrait: bool)
     std.sys.Stdio.write_out("$name.mp4 · $shape · 288 frames · $summary\n")?
 }
 
+priv const USAGE: str = "motion/verify [--sources] [backgrounds]"
+
+// Ask each renderer to compare the original 4K pixels with frame zero.
+// A separate output folder can contain just one of the three source scenes.
+priv fn check_source(repo: str, folder: str, scene: str)
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("blood")
+    cmd.args = ["run", "--release", "--offline", "--", "--verify", folder.clone()]
+    match scene {
+        "1-twilight" | "2-midnight" => {
+            cmd.cwd = "$repo/motion/castle"
+            cmd.args.push("--only")
+            cmd.args.push(scene.clone())
+        },
+        "10-vault" => cmd.cwd = "$repo/motion/vault",
+        _ => return,
+    }
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    if std.sys.Process.run_status(cmd)?.status != .Code(0) {
+        fail invalid(scene, "Source comparison failed")
+    }
+}
+
 priv fn verify(args: [str]) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    if args.len() != 2 { fail invalid("Usage", "motion/verify [backgrounds]") }
-    let shipped = std.sys.Fs.resolve("${args[0]}/backgrounds")? == args[1]
-    let folder = args[1]
-    if shipped { for name in MARKS { verify_mark(args[0], name)? } }
+    if args.len() < 2 { fail invalid("Usage", USAGE) }
+    let repo = args[0]
+    let caller = args[1]
+    let sources = false
+    let input = ""
+    for arg in args[2..] {
+        if arg == "--help" || arg == "-h" {
+            return std.sys.Stdio.write_out("$USAGE\nCompare Twilight, Midnight and The Vault with the original drawings using --sources.\n")?
+        } else if arg == "--sources" && !sources { sources = true }
+        else if arg.starts_with("-") || arg.is_empty() || !input.is_empty() { fail invalid("Usage", USAGE) }
+        else { input = arg.clone() }
+    }
+    let gallery = std.sys.Fs.resolve("$repo/backgrounds")?
+    let folder = if input.is_empty() { gallery.clone() }
+                 else if input.starts_with("/") { std.sys.Fs.resolve(input)? }
+                 else { std.sys.Fs.resolve("$caller/$input")? }
+    let shipped = gallery == folder
+    if shipped { for name in MARKS { verify_mark(repo, name)? } }
     let found = false
     for scene in SCENES {
         if !shipped && !std.sys.Fs.exists("$folder/$scene.png")? { continue }
         found = true
+        if sources { check_source(repo, folder, scene)? }
         check_video(folder, scene, false)?
         check_video("$folder/portraits", scene, true)?
     }

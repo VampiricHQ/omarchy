@@ -1,0 +1,4 @@
+Workspace {
+    members: ["castle", "vault", "particles", "scene_io", "png", "portraits"]
+    toolchain: "0.0.28"
+}
