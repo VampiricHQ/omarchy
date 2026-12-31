@@ -276,6 +276,7 @@ def exercise(home):
              "original-vampiric-cloud-sky","original-hemocortex","original-hemocortex-tidepool","original-hemocortex-skim"]
     assert menu["appearance.vampiric.wallpapers.tidepool"]["label"] == "Keep"
     assert menu["appearance.vampiric.wallpapers.vault"]["label"] == "The Vault"
+    assert menu["appearance.vampiric.wallpapers.cathedral"]["label"] == "The Cathedral"
     for target in ("bar", "launcher"):
         for name in marks:
             for mode in ("still", "animated"):
@@ -354,6 +355,11 @@ def exercise(home):
         ("stargazer", "8-stargazer"),
         ("moonrise", "9-moonrise"),
         ("vault", "10-vault"),
+        ("cathedral", "11-cathedral"),
+        ("flight", "12-flight"),
+        ("terminal", "13-terminal"),
+        ("skyfall", "14-skyfall"),
+        ("sanctum", "15-sanctum"),
     ):
         run(switch, name)
         assert (current / "background").readlink() == current / f"theme/backgrounds/{stem}.png"

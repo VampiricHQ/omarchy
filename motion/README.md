@@ -26,6 +26,11 @@ Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 | Stargazer | [Still](../backgrounds/8-stargazer.png) · [Motion](../backgrounds/loops/8-stargazer.mp4) | [Still](../backgrounds/portraits/8-stargazer.png) · [Motion](../backgrounds/portraits/loops/8-stargazer.mp4) |
 | Moonrise | [Still](../backgrounds/9-moonrise.png) · [Motion](../backgrounds/loops/9-moonrise.mp4) | [Still](../backgrounds/portraits/9-moonrise.png) · [Motion](../backgrounds/portraits/loops/9-moonrise.mp4) |
 | The Vault | [Still](../backgrounds/10-vault.png) · [Motion](../backgrounds/loops/10-vault.mp4) | [Still](../backgrounds/portraits/10-vault.png) · [Motion](../backgrounds/portraits/loops/10-vault.mp4) |
+| The Cathedral | [Still](../backgrounds/11-cathedral.png) · [Motion](../backgrounds/loops/11-cathedral.mp4) | [Still](../backgrounds/portraits/11-cathedral.png) · [Motion](../backgrounds/portraits/loops/11-cathedral.mp4) |
+| Flight | [Still](../backgrounds/12-flight.png) · [Motion](../backgrounds/loops/12-flight.mp4) | [Still](../backgrounds/portraits/12-flight.png) · [Motion](../backgrounds/portraits/loops/12-flight.mp4) |
+| Terminal | [Still](../backgrounds/13-terminal.png) · [Motion](../backgrounds/loops/13-terminal.mp4) | [Still](../backgrounds/portraits/13-terminal.png) · [Motion](../backgrounds/portraits/loops/13-terminal.mp4) |
+| Skyfall | [Still](../backgrounds/14-skyfall.png) · [Motion](../backgrounds/loops/14-skyfall.mp4) | [Still](../backgrounds/portraits/14-skyfall.png) · [Motion](../backgrounds/portraits/loops/14-skyfall.mp4) |
+| Sanctum | [Still](../backgrounds/15-sanctum.png) · [Motion](../backgrounds/loops/15-sanctum.mp4) | [Still](../backgrounds/portraits/15-sanctum.png) · [Motion](../backgrounds/portraits/loops/15-sanctum.mp4) |
 
 ![The castle, the reflection of bridge lanterns on the lake and bats against a pink sky](../backgrounds/1-twilight.png)
 
@@ -35,11 +40,11 @@ Choose **Appearance → Vampiric Theme → Wallpapers** for any scene below.
 
 The PNGs belong in the Omarchy picker. Each has a matching video of the same name under `loops/` for the Omarchy Wallpaper Engine (OWE). The separately framed portrait files are available for a vertical screen, a per-output player or a vertical stream. A shared wallpaper renderer may crop the desktop version on a rotated monitor.
 
-All videos run for 12 seconds at 24 fps without sound. The landscape files are 3840 × 2160 and the portrait files are 2160 × 3840. They use H.264, 8-bit 4:2:0 and Rec. 709. The first frame of each loop is the source of its still. Frame 288 begins the next cycle and is intentionally omitted from the video.
+All videos run for 12 seconds at 24 fps without sound. The landscape files are 3840 × 2160 and the portrait files are 2160 × 3840. They use H.264, 8-bit 4:2:0 and Rec. 709. The stills match the opening frames. Frame 288 begins the next cycle and is intentionally omitted from the video.
 
 ## Rebuild and check
 
-The local renderer builds Twilight and Midnight from layers. [The Vault renderer](vault.py) projects the architecture, racks and lanterns in perspective for each frame. It uses the animated Hemocortex bar icon as the stained glass centrepiece. The remaining seven scenes ship as finished artwork. To refresh The Observatory, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above, using the `5-observatory` filename stem.
+The local renderer builds Twilight and Midnight from layers. [The Vault renderer](vault.py) projects the architecture, racks and lanterns in perspective for each frame. It uses the animated Hemocortex bar icon as the stained glass centrepiece. Run `uv run motion/headers.py` to rebuild Flight, Terminal, Skyfall and Sanctum from the wide illustrations in [headers](headers/). The remaining eight scenes ship as finished artwork. To refresh The Cathedral, copy the desktop and portrait pairs from the [Vampiric Tech wallpaper directory](https://github.com/VampiricHQ/vampiric.tech/tree/main/public/brand/wallpaper) into the four locations linked above, using the `11-cathedral` filename stem.
 
 Run these commands from the repository root with [uv](https://docs.astral.sh/uv/), FFmpeg with libx264 and ffprobe. Python dependencies are declared in each script. The example writes to a temporary folder and leaves the installed artwork intact.
 

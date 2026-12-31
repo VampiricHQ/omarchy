@@ -31,6 +31,8 @@ SCENES = {
     "archive": "The Archive", "observatory": "The Observatory",
     "tidepool": "Keep", "night-shift": "Night Shift",
     "stargazer": "Stargazer", "moonrise": "Moonrise", "vault": "The Vault",
+    "cathedral": "The Cathedral",
+    "flight": "Flight", "terminal": "Terminal", "skyfall": "Skyfall", "sanctum": "Sanctum",
 }
 
 

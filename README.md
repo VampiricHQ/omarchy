@@ -34,7 +34,9 @@ Choose **Hemocortex → Animated** for [Beacon](logo/marks/hemocortex-animated.w
 
 The bar plays these four-second loops when Omarchy motion is on and Qt supports animated WebP. The three website icons also animate. Look for [opening brackets](logo/marks/vampiric-site-animated.webp) on vampiric.dev, a [flying bat behind a pointer](logo/marks/vampiriccloud-site-animated.webp) on vampiric.cloud and [Keep in a browser window](logo/marks/hemocortex-site-animated.webp) on hemocortex.com. The launcher uses the matching [animated SVGs](logo/marks/). Viewers without animation support show the still logo.
 
-Choose **Wallpapers** for ten scenes in landscape and portrait, each with **Still**, **Animated** and **Auto** modes. [Preview all ten scenes](motion/README.md).
+The [VampiricHQ profile](https://github.com/VampiricHQ) scenes are The Cathedral (Tech), Flight (Web), Terminal (CLI), Skyfall (Cloud) and Sanctum (Hemocortex).
+
+Choose **Wallpapers** for fifteen scenes in landscape and portrait, each with **Still**, **Animated** and **Auto** modes. [Preview all fifteen scenes](motion/README.md).
 
 | Command | Result |
 | --- | --- |
@@ -52,6 +54,7 @@ Choose **Wallpapers** for ten scenes in landscape and portrait, each with **Stil
 | `vampiric-theme vampiric-tech` | Alias for `vampiric-theme observatory` |
 | `vampiric-theme keep` | Hemocortex on a dark field. The earlier `skim` and `tidepool` commands still work. |
 | `vampiric-theme vault loop` | Glide between the server racks of [The Vault](backgrounds/10-vault.png) |
+| `vampiric-theme cathedral loop` | Watch the lights of [The Cathedral](backgrounds/11-cathedral.png) ripple across the lake |
 | `vampiric-theme night-shift` | Web, CLI, Tech, Hemocortex and Cloud together |
 | `vampiric-theme stargazer` | The Tech badge above the observatory |
 | `vampiric-theme moonrise loop portrait` | Cloud over Nightfall on a vertical screen |

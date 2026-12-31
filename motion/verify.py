@@ -172,7 +172,8 @@ if __name__ == "__main__":
     location = Path(sys.argv[1]) if len(sys.argv) == 2 else BASE / "backgrounds"
     shipped = location.resolve() == BASE / "backgrounds"
     other = ("3-nightfall", "4-archive", "5-observatory", "6-tidepool",
-             "7-night-shift", "8-stargazer", "9-moonrise", VAULT)
+             "7-night-shift", "8-stargazer", "9-moonrise", VAULT, "11-cathedral",
+             "12-flight", "13-terminal", "14-skyfall", "15-sanctum")
     assert any((location / f"{name}.png").exists() for name in (*NAMES, *other)), (
         f"No recognised posters in {location}"
     )

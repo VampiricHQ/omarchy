@@ -50,7 +50,7 @@ case $action in
     printf 'Switched to %s\n' "$dest" ;;
   logo)
     "$root/desktop/manage" select "${@:2}" ;;
-  twilight|midnight|nightfall|archive|hemocortex|observatory|vampiric-tech|keep|skim|tidepool|night-shift|stargazer|moonrise|vault)
+  twilight|midnight|nightfall|archive|hemocortex|observatory|vampiric-tech|keep|skim|tidepool|night-shift|stargazer|moonrise|vault|cathedral|flight|terminal|skyfall|sanctum)
     if [[ $current != vampiric ]]; then echo 'Switch to Vampiric first.' >&2; exit 1; fi
     case $action in
       twilight) stem=1-twilight ;;
@@ -63,6 +63,11 @@ case $action in
       stargazer) stem=8-stargazer ;;
       moonrise) stem=9-moonrise ;;
       vault) stem=10-vault ;;
+      cathedral) stem=11-cathedral ;;
+      flight) stem=12-flight ;;
+      terminal) stem=13-terminal ;;
+      skyfall) stem=14-skyfall ;;
+      sanctum) stem=15-sanctum ;;
     esac
     case ${3:-landscape} in
       landscape) aspect= ;;
@@ -79,5 +84,5 @@ case $action in
   *) printf '%s\n' 'Usage: vampiric-theme [toggle|vampiric|maplepreneur|back|status]' \
        '       vampiric-theme grok-bot [list|path|verify|restore|prompt]' \
        '       vampiric-theme logo {bar|launcher} NAME {still|animated}' \
-       '       vampiric-theme {twilight|midnight|nightfall|archive|observatory|keep|skim|tidepool|night-shift|stargazer|moonrise|vault} [auto|loop|still] [landscape|portrait]' >&2; exit 2 ;;
+       '       vampiric-theme {twilight|midnight|nightfall|archive|observatory|keep|skim|tidepool|night-shift|stargazer|moonrise|vault|cathedral|flight|terminal|skyfall|sanctum} [auto|loop|still] [landscape|portrait]' >&2; exit 2 ;;
 esac
